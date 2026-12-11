@@ -5062,6 +5062,7 @@ class SliceGroundStab(Move):
         super().__init__(owner)
         self.origin = (owner.x, owner.y)
         self.state, self.timer = "startup", 5
+        self.warning_frame = 0
         self.stab = self.add_hitbox(Hitbox(owner, 32, 30, (20, 7),
                                            damage=3, kbx=4, kby=4, angle=25, stun=7))
         self.column = self.add_hitbox(Hitbox(owner, 32, 245, (0, -132),
@@ -5082,13 +5083,29 @@ class SliceGroundStab(Move):
             self.timer -= 1
             if self.timer <= 0:
                 self.stab.set_active(False)
-                self.state, self.timer = "delay", 11
+                self.state, self.timer = "delay", 36
+                self.warning_frame = 0
+                # Mark the exact floor position where the delayed column will erupt.
+                Particles.burst(self.origin[0], self.origin[1] + 16, count=22,
+                                colour=[(220, 235, 255), (150, 195, 255), (255, 255, 255)],
+                                direction=0, spread=150, speed=(2, 5),
+                                life=(12, 24), size=(2, 4), gravity=0.12)
 
         elif self.state == "delay":
             self.timer -= 1
+            self.warning_frame += 1
+            if self.warning_frame % 8 == 0:
+                Particles.burst(self.origin[0], self.origin[1] + 16, count=7,
+                                colour=[(170, 210, 255), (235, 245, 255)],
+                                direction=0, spread=135, speed=(1, 3),
+                                life=(8, 15), size=(2, 3), gravity=0.08)
             if self.timer <= 0:
                 self.state, self.timer = "column", 7
                 self.column.set_active(True)
+                Particles.burst(self.origin[0], self.origin[1] + 16, count=28,
+                                colour=[(210, 230, 255), (145, 185, 255), (255, 255, 255)],
+                                direction=0, spread=160, speed=(2, 7),
+                                life=(10, 22), size=(2, 4), gravity=0.18)
 
         elif self.state == "column":
             self.column.place(self.origin[0], self.origin[1], 1)
@@ -5156,6 +5173,8 @@ class SliceUpHeavy(Move):
         self.dash_direction = owner.facing
         self.hitbox = self.add_hitbox(Hitbox(owner, 62, 72, (0, -4),
                                              damage=7, kbx=8, kby=13, angle=80, stun=15))
+        self.dash_hitbox = self.add_hitbox(Hitbox(owner, 72, 42, (30, 0),
+                                                  damage=8, kbx=13, kby=7, angle=20, stun=14))
         self.hitbox.set_active(True)
         owner.x_velocity = 0
         owner.y_velocity = -20
@@ -5188,6 +5207,7 @@ class SliceUpHeavy(Move):
             self.timer -= 1
             if self.timer <= 0:
                 self.hitbox.set_active(False)
+                self.dash_hitbox.set_active(True)
                 if o.held("left"):
                     self.dash_direction = -1
                 elif o.held("right"):
@@ -5198,8 +5218,13 @@ class SliceUpHeavy(Move):
             o.x_velocity = 18 * self.dash_direction
             o.y_velocity = 0
             o.NoGravTimer = 2
+            self.dash_hitbox.place(o.x, o.y, self.dash_direction)
+            self.dash_hitbox.check(targets, self.dash_direction)
+            if self.cancelled:
+                return
             self.timer -= 1
             if self.timer <= 0:
+                self.dash_hitbox.set_active(False)
                 o.x_velocity = 0
                 o.y_velocity = 0
                 o.NoGravTimer = 0
@@ -5215,6 +5240,9 @@ class SliceOrbitDash(Move):
     )
     DASH_DISTANCE = 216
     STEP = 8
+    SPIN_INTERVAL = 2               # frames between direction steps when no opponent is aligned
+    ALIGNED_SPIN_INTERVAL = 4       # linger a little longer when pointing at an opponent
+    ALIGN_DOT = math.cos(math.radians(22.5))
 
     def __init__(self, owner):
         super().__init__(owner)
@@ -5310,8 +5338,18 @@ class SliceOrbitDash(Move):
                 self._dash(targets)
                 return
 
+            dx, dy = self.DIRECTIONS[self.direction_index]
+            aligned_with_player = False
+            for target in targets:
+                tx, ty = target.x - o.x, target.y - o.y
+                distance = math.hypot(tx, ty)
+                if distance > 0 and dx * (tx / distance) + dy * (ty / distance) >= self.ALIGN_DOT:
+                    aligned_with_player = True
+                    break
+
             self.spin_timer += 1
-            if self.spin_timer >= 10:
+            interval = self.ALIGNED_SPIN_INTERVAL if aligned_with_player else self.SPIN_INTERVAL
+            if self.spin_timer >= interval:
                 self.direction_index = (self.direction_index + 1) % len(self.DIRECTIONS)
                 self.spin_timer = 0
             if self.marker is not None:
@@ -5502,7 +5540,7 @@ class Slice(Player):
                                  angle=0, stun=0, on_fire=fire))
 
     def side_slash(self):
-        self.start_attack(Attack(self, width=58, height=36, offset=(40, 0),
+        self.start_attack(Attack(self, width=58, height=36, offset=(32, 0),
                                  startup=3, active=4, recovery=8,
                                  damage=5, knockbackx=10, knockbacky=6,
                                  angle=24, stun=10))
