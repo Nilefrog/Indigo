@@ -5359,6 +5359,19 @@ class SliceOrbitDash(Move):
                 if self.cancelled:
                     return
 
+            # Parry-cancel is a combo link: after connecting, Parry cuts the trail
+            # short and returns Slice to the air-stall aim state for another dash.
+            if self.dash_landed and o.pressed("parry"):
+                self._clear_dash_hitboxes()
+                self.state = "aim"
+                o.x_velocity = 0
+                o.y_velocity = 0
+                o.NoGravTimer = 2
+                if self.marker is not None:
+                    self.marker.visible = True
+                    self._place_marker()
+                return
+
             self.linger_timer -= 1
             if self.linger_timer <= 0:
                 self._clear_dash_hitboxes()
