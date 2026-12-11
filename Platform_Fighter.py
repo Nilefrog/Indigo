@@ -5234,20 +5234,21 @@ class SliceUpHeavy(Move):
 class SliceOrbitDash(Move):
     """Neutral-heavy: hold position while a direction marker rotates around Slice, then dash along it.
     A connected line slash lets Slice repeat; a miss leaves Slice falling until landing."""
-    DIRECTIONS = (
-        (1.0, 0.0), (0.70710678, 0.70710678), (0.0, 1.0), (-0.70710678, 0.70710678),
-        (-1.0, 0.0), (-0.70710678, -0.70710678), (0.0, -1.0), (0.70710678, -0.70710678)
+    DIRECTION_COUNT = 64
+    DIRECTIONS = tuple(
+        (math.cos(2 * math.pi * i / 64), math.sin(2 * math.pi * i / 64))
+        for i in range(64)
     )
     DASH_DISTANCE = 216
     STEP = 8
     SPIN_INTERVAL = 2               # frames between direction steps when no opponent is aligned
-    ALIGNED_SPIN_INTERVAL = 4       # linger a little longer when pointing at an opponent
-    ALIGN_DOT = math.cos(math.radians(22.5))
+    ALIGNED_SPIN_INTERVAL = 24      # pause much longer while the marker is aimed at an opponent
+    ALIGN_DOT = math.cos(math.radians(4))
 
     def __init__(self, owner):
         super().__init__(owner)
         self.state = "aim"
-        self.direction_index = 0 if self.facing > 0 else 4
+        self.direction_index = 0 if self.facing > 0 else self.DIRECTION_COUNT // 2
         self.spin_timer = 0
         self.just_started = True
         self.dash_hitboxes = []
