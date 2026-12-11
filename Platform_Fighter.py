@@ -5232,37 +5232,49 @@ class SliceUpHeavy(Move):
 
 
 class SliceOrbitDash(Move):
-    """Neutral-heavy: hold position while a direction marker rotates around Slice, then dash along it.
-    A connected line slash lets Slice repeat; a miss leaves Slice falling until landing."""
-    DIRECTION_COUNT = 64
-    DIRECTIONS = tuple(
-        (math.cos(2 * math.pi * i / 64), math.sin(2 * math.pi * i / 64))
-        for i in range(64)
-    )
+    """Neutral-heavy: stall in place, choose a direction, then dash through it.
+    A connected dash can be repeated; a miss leaves Slice falling until landing."""
     DASH_DISTANCE = 216
     STEP = 8
-    SPIN_STEP = 4                    # advance four of the 64 directions per frame (8x the previous free-spin rate)
-    ALIGNED_SPIN_INTERVAL = 24      # keep the existing 24-frame pause when aimed near an opponent
-    ALIGN_DOT = math.cos(math.radians(4))
+    HITBOX_SIZE = 26
+    TRAIL_LINGER = 7
+    AIM_RADIUS = 43
 
     def __init__(self, owner):
         super().__init__(owner)
         self.state = "aim"
-        self.direction_index = 0 if self.facing > 0 else self.DIRECTION_COUNT // 2
-        self.spin_timer = 0
+        self.direction = (float(self.facing), 0.0)
         self.just_started = True
         self.dash_hitboxes = []
+        self.dash_landed = False
+        self.linger_timer = 0
+
         colour = PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)]
-        # A small orbiting dot marks the selected dash direction without relying on font glyphs.
-        self.marker = Box(12, 12, colour, owner.x, owner.y - 40,
+        self.marker = Box(12, 12, colour, owner.x + self.facing * self.AIM_RADIUS, owner.y,
                           border=2, border_colour="white", radius=6, fixed=False)
+
         owner.x_velocity = 0
         owner.y_velocity = 0
         owner.NoGravTimer = 2
 
+    def _read_direction(self):
+        """Convert the held horizontal/vertical inputs into one of eight normalized directions."""
+        o = self.owner
+        dx = int(o.held("right")) - int(o.held("left"))
+        dy = int(o.held("down")) - int(o.held("up"))
+
+        if dx == 0 and dy == 0:
+            return
+
+        length = math.hypot(dx, dy)
+        self.direction = (dx / length, dy / length)
+
     def _place_marker(self):
-        dx, dy = self.DIRECTIONS[self.direction_index]
-        self.marker.go_to(self.owner.x + dx * 43, self.owner.y + dy * 43)
+        if self.marker is None:
+            return
+        dx, dy = self.direction
+        self.marker.go_to(self.owner.x + dx * self.AIM_RADIUS,
+                          self.owner.y + dy * self.AIM_RADIUS)
 
     def _clear_dash_hitboxes(self):
         for hb in self.dash_hitboxes:
@@ -5273,7 +5285,7 @@ class SliceOrbitDash(Move):
 
     def _dash(self, targets):
         o = self.owner
-        dx, dy = self.DIRECTIONS[self.direction_index]
+        dx, dy = self.direction
         start_x, start_y = o.x, o.y
         end_x, end_y = start_x, start_y
         current_level = globals().get("level")
@@ -5290,85 +5302,81 @@ class SliceOrbitDash(Move):
             end_x, end_y = next_x, next_y
 
         travelled = math.hypot(end_x - start_x, end_y - start_y)
-        angle = math.degrees(math.atan2(-(end_y - start_y), end_x - start_x)) if travelled else math.degrees(math.atan2(-dy, dx))
+        angle = (math.degrees(math.atan2(-(end_y - start_y), end_x - start_x))
+                 if travelled else math.degrees(math.atan2(-dy, dx)))
         segment_count = max(1, math.ceil(travelled / 12))
         shared_hits = set()
 
-        # Overlapping square hitboxes approximate one continuous, narrow line.
+        # Overlapping, wider hitboxes form a visible line along the dash path.
+        # They stay active briefly after the dash, rather than disappearing immediately.
         for i in range(segment_count + 1):
             fraction = i / segment_count
             x = start_x + (end_x - start_x) * fraction
             y = start_y + (end_y - start_y) * fraction
-            hb = Hitbox(o, 18, 18, (0, 0), damage=10, kbx=15, kby=13,
-                        angle=angle, stun=19)
+            hb = Hitbox(o, self.HITBOX_SIZE, self.HITBOX_SIZE, (0, 0),
+                        damage=10, kbx=15, kby=13, angle=angle, stun=19)
             hb.already_hit = shared_hits
+            hb.on_hit = lambda target, owner=o: owner.effects.append(SliceBleed(owner, target))
             hb.set_active(True)
             hb.place(x, y, 1)
             self.dash_hitboxes.append(hb)
             self.hitboxes.append(hb)
 
-        landed = False
+        self.dash_landed = False
         for hb in self.dash_hitboxes:
-            landed = hb.check(targets, 1) or landed
+            self.dash_landed = hb.check(targets, 1) or self.dash_landed
             if self.cancelled:
                 return
-        self._clear_dash_hitboxes()
 
         o.x_velocity = 0
         o.y_velocity = 0
-        if landed:
-            # The direction marker starts rotating again, ready for another press.
-            o.NoGravTimer = 2
-            self.state = "aim"
-            self.spin_timer = 0
-        else:
-            self.state = "missed"
-            o.NoGravTimer = 0
-            self.marker.delete()
-            self.marker = None
+        o.NoGravTimer = 0
+        self.linger_timer = self.TRAIL_LINGER
+        self.state = "linger"
+        if self.marker is not None:
+            self.marker.visible = False
 
     def update(self, targets):
         o = self.owner
+
         if self.state == "aim":
+            # Hold Slice still in the air while the player chooses a direction.
             o.x_velocity = 0
             o.y_velocity = 0
             o.NoGravTimer = 2
+            self._read_direction()
+            self._place_marker()
+
             if self.just_started:
                 self.just_started = False
             elif o.pressed("heavy"):
                 self._dash(targets)
-                return
 
-            if self.spin_timer > 0:
-                # Stay on an enemy for the same 24 frames as before.
-                self.spin_timer += 1
-                if self.spin_timer >= self.ALIGNED_SPIN_INTERVAL:
-                    self.direction_index = (self.direction_index + 1) % len(self.DIRECTIONS)
-                    self.spin_timer = 0
-            else:
-                # Look ahead through the directions this fast step would skip, so the
-                # marker still catches an enemy instead of jumping past their angle.
-                aligned_index = None
-                for step in range(self.SPIN_STEP + 1):
-                    candidate = (self.direction_index + step) % len(self.DIRECTIONS)
-                    dx, dy = self.DIRECTIONS[candidate]
-                    for target in targets:
-                        tx, ty = target.x - o.x, target.y - o.y
-                        distance = math.hypot(tx, ty)
-                        if distance > 0 and dx * (tx / distance) + dy * (ty / distance) >= self.ALIGN_DOT:
-                            aligned_index = candidate
-                            break
-                    if aligned_index is not None:
-                        break
+        elif self.state == "linger":
+            # Keep checking the whole dash trail for a few frames after movement stops.
+            for hb in self.dash_hitboxes:
+                self.dash_landed = hb.check(targets, 1) or self.dash_landed
+                if self.cancelled:
+                    return
 
-                if aligned_index is not None:
-                    self.direction_index = aligned_index
-                    self.spin_timer = 1
+            self.linger_timer -= 1
+            if self.linger_timer <= 0:
+                self._clear_dash_hitboxes()
+                if self.dash_landed:
+                    # A hit allows another directional dash, as in the original move.
+                    self.state = "aim"
+                    o.x_velocity = 0
+                    o.y_velocity = 0
+                    o.NoGravTimer = 2
+                    if self.marker is not None:
+                        self.marker.visible = True
+                        self._place_marker()
                 else:
-                    self.direction_index = (self.direction_index + self.SPIN_STEP) % len(self.DIRECTIONS)
-
-            if self.marker is not None:
-                self._place_marker()
+                    self.state = "missed"
+                    o.NoGravTimer = 0
+                    if self.marker is not None:
+                        self.marker.delete()
+                        self.marker = None
 
         elif self.state == "missed":
             # A miss cannot be repeated until Slice lands.
@@ -5397,6 +5405,7 @@ class Slice(Player):
         super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
         self.slice_charge = 0
         self.was_grounded = self.coyote_time == COYOTE_TIME
+        self.slice_up_heavy_used = False
         self.deny_timer = 0
         self.hud_tick = 0
         self.effects = []
@@ -5414,6 +5423,8 @@ class Slice(Player):
         grounded = self.coyote_time == COYOTE_TIME
         if grounded != self.was_grounded:
             self.slice_charge = 0
+        if grounded:
+            self.slice_up_heavy_used = False
         self.was_grounded = grounded
 
     #---------------- bleed effect housekeeping ----------------
@@ -5434,6 +5445,7 @@ class Slice(Player):
         self.clear_effects()
         self.slice_charge = 0
         self.deny_timer = 0
+        self.slice_up_heavy_used = False
         super().reset_state()
         self.was_grounded = self.coyote_time == COYOTE_TIME
 
@@ -5519,6 +5531,10 @@ class Slice(Player):
         self.start_attack(SliceCrosscut(self))
 
     def slice_up_heavy(self):
+        # Slice gets one Up Heavy before he must touch the ground again.
+        if self.slice_up_heavy_used:
+            return
+        self.slice_up_heavy_used = True
         self.start_attack(SliceUpHeavy(self))
 
     def slice_down_b(self, grounded):
