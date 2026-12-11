@@ -5538,7 +5538,8 @@ CHARACTERS = {
     "Angellica": Angellica,
     "The Watcher" : Watcher,
     "Sion": Sion,
-    "Casino": Casino
+    "Casino": Casino,
+    "Slice": Slice
 }
 
 #==========================================================
