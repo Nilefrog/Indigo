@@ -5349,6 +5349,11 @@ class SliceOrbitDash(Move):
 
             if self.just_started:
                 self.just_started = False
+            elif o.pressed("parry"):
+                # Parry exits the entire neutral-heavy chain and returns control to Slice.
+                o.NoGravTimer = 0
+                self.end()
+                return
             elif o.pressed("heavy"):
                 self._dash(targets)
 
@@ -5358,19 +5363,6 @@ class SliceOrbitDash(Move):
                 self.dash_landed = hb.check(targets, 1) or self.dash_landed
                 if self.cancelled:
                     return
-
-            # Parry-cancel is a combo link: after connecting, Parry cuts the trail
-            # short and returns Slice to the air-stall aim state for another dash.
-            if self.dash_landed and o.pressed("parry"):
-                self._clear_dash_hitboxes()
-                self.state = "aim"
-                o.x_velocity = 0
-                o.y_velocity = 0
-                o.NoGravTimer = 2
-                if self.marker is not None:
-                    self.marker.visible = True
-                    self._place_marker()
-                return
 
             self.linger_timer -= 1
             if self.linger_timer <= 0:
