@@ -5241,8 +5241,8 @@ class SliceOrbitDash(Move):
     )
     DASH_DISTANCE = 216
     STEP = 8
-    SPIN_INTERVAL = 2               # frames between direction steps when no opponent is aligned
-    ALIGNED_SPIN_INTERVAL = 24      # pause much longer while the marker is aimed at an opponent
+    SPIN_STEP = 4                    # advance four of the 64 directions per frame (8x the previous free-spin rate)
+    ALIGNED_SPIN_INTERVAL = 24      # keep the existing 24-frame pause when aimed near an opponent
     ALIGN_DOT = math.cos(math.radians(4))
 
     def __init__(self, owner):
@@ -5339,20 +5339,34 @@ class SliceOrbitDash(Move):
                 self._dash(targets)
                 return
 
-            dx, dy = self.DIRECTIONS[self.direction_index]
-            aligned_with_player = False
-            for target in targets:
-                tx, ty = target.x - o.x, target.y - o.y
-                distance = math.hypot(tx, ty)
-                if distance > 0 and dx * (tx / distance) + dy * (ty / distance) >= self.ALIGN_DOT:
-                    aligned_with_player = True
-                    break
+            if self.spin_timer > 0:
+                # Stay on an enemy for the same 24 frames as before.
+                self.spin_timer += 1
+                if self.spin_timer >= self.ALIGNED_SPIN_INTERVAL:
+                    self.direction_index = (self.direction_index + 1) % len(self.DIRECTIONS)
+                    self.spin_timer = 0
+            else:
+                # Look ahead through the directions this fast step would skip, so the
+                # marker still catches an enemy instead of jumping past their angle.
+                aligned_index = None
+                for step in range(self.SPIN_STEP + 1):
+                    candidate = (self.direction_index + step) % len(self.DIRECTIONS)
+                    dx, dy = self.DIRECTIONS[candidate]
+                    for target in targets:
+                        tx, ty = target.x - o.x, target.y - o.y
+                        distance = math.hypot(tx, ty)
+                        if distance > 0 and dx * (tx / distance) + dy * (ty / distance) >= self.ALIGN_DOT:
+                            aligned_index = candidate
+                            break
+                    if aligned_index is not None:
+                        break
 
-            self.spin_timer += 1
-            interval = self.ALIGNED_SPIN_INTERVAL if aligned_with_player else self.SPIN_INTERVAL
-            if self.spin_timer >= interval:
-                self.direction_index = (self.direction_index + 1) % len(self.DIRECTIONS)
-                self.spin_timer = 0
+                if aligned_index is not None:
+                    self.direction_index = aligned_index
+                    self.spin_timer = 1
+                else:
+                    self.direction_index = (self.direction_index + self.SPIN_STEP) % len(self.DIRECTIONS)
+
             if self.marker is not None:
                 self._place_marker()
 
