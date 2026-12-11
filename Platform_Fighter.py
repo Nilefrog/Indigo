@@ -5010,6 +5010,523 @@ class Casino(Player):
         self.start_attack(CasinoSlam(self))
 
 
+
+#==========================================================
+# CHARACTER: SLICE - hit-built charge, delayed strikes and directional dashes
+#==========================================================
+
+class SliceBleed:
+    """A small damage-over-time effect from Slice's knife. It deliberately bypasses on_dealt_hit,
+    so its ticks never build Slice's three-hit meter."""
+    DAMAGE = 1
+    INTERVAL = 20
+    TICKS = 3
+
+    def __init__(self, owner, target):
+        self.owner, self.target = owner, target
+        self.timer = self.INTERVAL
+        self.ticks_left = self.TICKS
+        self.done = False
+
+    def update(self, targets):
+        if self.done:
+            return
+        if self.target not in targets:
+            self.delete()
+            return
+
+        self.timer -= 1
+        if self.timer > 0:
+            return
+
+        stats = getattr(self.target, "stats", None)
+        if stats is None or getattr(stats, "invuln", 0) <= 0:
+            self.target.health += self.DAMAGE
+            # Keep damage / KO credit accurate without invoking the character-hit passive.
+            ms.record_hit(self.owner, self.target, self.DAMAGE)
+            training_on_hit(self.owner, self.target, self.DAMAGE)
+
+        self.ticks_left -= 1
+        if self.ticks_left <= 0:
+            self.delete()
+        else:
+            self.timer = self.INTERVAL
+
+    def delete(self):
+        self.done = True
+
+
+class SliceGroundStab(Move):
+    """Grounded down-light: a small ground stab, then a delayed vertical column at the same spot."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.origin = (owner.x, owner.y)
+        self.state, self.timer = "startup", 5
+        self.stab = self.add_hitbox(Hitbox(owner, 32, 30, (20, 7),
+                                           damage=3, kbx=4, kby=4, angle=25, stun=7))
+        self.column = self.add_hitbox(Hitbox(owner, 90, 245, (0, -132),
+                                             damage=11, kbx=10, kby=29, angle=90, stun=20))
+
+    def update(self, targets):
+        if self.state == "startup":
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "stab", 3
+                self.stab.set_active(True)
+
+        elif self.state == "stab":
+            self.stab.place(self.origin[0], self.origin[1], self.facing)
+            self.stab.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.timer -= 1
+            if self.timer <= 0:
+                self.stab.set_active(False)
+                self.state, self.timer = "delay", 11
+
+        elif self.state == "delay":
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "column", 7
+                self.column.set_active(True)
+
+        elif self.state == "column":
+            self.column.place(self.origin[0], self.origin[1], 1)
+            self.column.check(targets, 1)
+            if self.cancelled:
+                return
+            self.timer -= 1
+            if self.timer <= 0:
+                self.column.set_active(False)
+                self.state, self.timer = "recovery", 12
+
+        elif self.state == "recovery":
+            self.timer -= 1
+            if self.timer <= 0:
+                self.end()
+
+
+class SliceCrosscut(Move):
+    """Side-heavy: a forward slash and an upward slash active at the same time."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state, self.timer = "startup", 6
+        self.side = self.add_hitbox(Hitbox(owner, 78, 40, (43, 4),
+                                           damage=7, kbx=13, kby=7, angle=25, stun=14))
+        self.up = self.add_hitbox(Hitbox(owner, 52, 88, (5, -49),
+                                         damage=7, kbx=7, kby=18, angle=90, stun=15))
+        # A target caught in the overlap should only be hit once by the crosscut.
+        self.up.already_hit = self.side.already_hit
+
+    def update(self, targets):
+        o = self.owner
+        if self.state == "startup":
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "active", 5
+                self.side.set_active(True)
+                self.up.set_active(True)
+
+        elif self.state == "active":
+            self.side.place(o.x, o.y, self.facing)
+            self.up.place(o.x, o.y, self.facing)
+            self.side.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.up.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.timer -= 1
+            if self.timer <= 0:
+                self.side.set_active(False)
+                self.up.set_active(False)
+                self.state, self.timer = "recovery", 14
+
+        elif self.state == "recovery":
+            self.timer -= 1
+            if self.timer <= 0:
+                self.end()
+
+
+class SliceUpHeavy(Move):
+    """Up-heavy: rise with a close hitbox, hang briefly, then dash horizontally."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state, self.timer = "rise", 6
+        self.dash_direction = owner.facing
+        self.hitbox = self.add_hitbox(Hitbox(owner, 62, 72, (0, -4),
+                                             damage=7, kbx=8, kby=13, angle=80, stun=15))
+        self.hitbox.set_active(True)
+        owner.x_velocity = 0
+        owner.y_velocity = -13
+        owner.NoGravTimer = 2
+
+    def update(self, targets):
+        o = self.owner
+
+        if self.state == "rise":
+            o.x_velocity = 0
+            o.y_velocity = -13
+            o.NoGravTimer = 2
+            self.hitbox.place(o.x, o.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "hang", 8
+                o.y_velocity = 0
+
+        elif self.state == "hang":
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 2
+            self.hitbox.place(o.x, o.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.timer -= 1
+            if self.timer <= 0:
+                self.hitbox.set_active(False)
+                if o.held("left"):
+                    self.dash_direction = -1
+                elif o.held("right"):
+                    self.dash_direction = 1
+                self.state, self.timer = "dash", 9
+
+        elif self.state == "dash":
+            o.x_velocity = 18 * self.dash_direction
+            o.y_velocity = 0
+            o.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                o.x_velocity = 0
+                o.y_velocity = 0
+                o.NoGravTimer = 0
+                self.end(recovery=14)
+
+
+class SliceOrbitDash(Move):
+    """Neutral-heavy: hold position while an arrow spins, then dash along it.
+    A connected line slash lets Slice repeat; a miss leaves Slice falling until landing."""
+    DIRECTIONS = (
+        (1.0, 0.0), (0.70710678, 0.70710678), (0.0, 1.0), (-0.70710678, 0.70710678),
+        (-1.0, 0.0), (-0.70710678, -0.70710678), (0.0, -1.0), (0.70710678, -0.70710678)
+    )
+    ARROWS = ("→", "↘", "↓", "↙", "←", "↖", "↑", "↗")
+    DASH_DISTANCE = 216
+    STEP = 8
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state = "aim"
+        self.direction_index = 0 if self.facing > 0 else 4
+        self.spin_timer = 0
+        self.just_started = True
+        self.dash_hitboxes = []
+        colour = PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)]
+        self.arrow = Text(self.ARROWS[self.direction_index], owner.x, owner.y - 40,
+                          28, colour, outline=2, fixed=False)
+        owner.x_velocity = 0
+        owner.y_velocity = 0
+        owner.NoGravTimer = 2
+
+    def _place_arrow(self):
+        dx, dy = self.DIRECTIONS[self.direction_index]
+        self.arrow.text = self.ARROWS[self.direction_index]
+        self.arrow.go_to(self.owner.x + dx * 43, self.owner.y + dy * 43)
+
+    def _clear_dash_hitboxes(self):
+        for hb in self.dash_hitboxes:
+            hb.delete()
+            if hb in self.hitboxes:
+                self.hitboxes.remove(hb)
+        self.dash_hitboxes.clear()
+
+    def _dash(self, targets):
+        o = self.owner
+        dx, dy = self.DIRECTIONS[self.direction_index]
+        start_x, start_y = o.x, o.y
+        end_x, end_y = start_x, start_y
+        current_level = globals().get("level")
+
+        # Move in small collision-checked steps so the dash cannot pass through walls.
+        for distance in range(self.STEP, self.DASH_DISTANCE + 1, self.STEP):
+            next_x = start_x + dx * distance
+            next_y = start_y + dy * distance
+            old_x, old_y = o.x, o.y
+            o.x, o.y = next_x, next_y
+            if current_level is not None and current_level.touching(o):
+                o.x, o.y = old_x, old_y
+                break
+            end_x, end_y = next_x, next_y
+
+        travelled = math.hypot(end_x - start_x, end_y - start_y)
+        angle = math.degrees(math.atan2(-(end_y - start_y), end_x - start_x)) if travelled else math.degrees(math.atan2(-dy, dx))
+        segment_count = max(1, math.ceil(travelled / 12))
+        shared_hits = set()
+
+        # Overlapping square hitboxes approximate one continuous, narrow line.
+        for i in range(segment_count + 1):
+            fraction = i / segment_count
+            x = start_x + (end_x - start_x) * fraction
+            y = start_y + (end_y - start_y) * fraction
+            hb = Hitbox(o, 18, 18, (0, 0), damage=10, kbx=15, kby=13,
+                        angle=angle, stun=19)
+            hb.already_hit = shared_hits
+            hb.set_active(True)
+            hb.place(x, y, 1)
+            self.dash_hitboxes.append(hb)
+            self.hitboxes.append(hb)
+
+        landed = False
+        for hb in self.dash_hitboxes:
+            landed = hb.check(targets, 1) or landed
+            if self.cancelled:
+                return
+        self._clear_dash_hitboxes()
+
+        o.x_velocity = 0
+        o.y_velocity = 0
+        if landed:
+            # The arrow starts spinning again, ready for another press.
+            o.NoGravTimer = 2
+            self.state = "aim"
+            self.spin_timer = 0
+        else:
+            self.state = "missed"
+            o.NoGravTimer = 0
+            self.arrow.delete()
+            self.arrow = None
+
+    def update(self, targets):
+        o = self.owner
+        if self.state == "aim":
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 2
+            if self.just_started:
+                self.just_started = False
+            elif o.pressed("heavy"):
+                self._dash(targets)
+                return
+
+            self.spin_timer += 1
+            if self.spin_timer >= 3:
+                self.direction_index = (self.direction_index + 1) % len(self.DIRECTIONS)
+                self.spin_timer = 0
+            if self.arrow is not None:
+                self._place_arrow()
+
+        elif self.state == "missed":
+            # A miss cannot be repeated until Slice lands.
+            if o.coyote_time == COYOTE_TIME:
+                self.end(recovery=8)
+
+    def cancel(self):
+        if self.arrow is not None:
+            self.arrow.delete()
+            self.arrow = None
+        self._clear_dash_hitboxes()
+        super().cancel()
+
+
+class Slice(Player):
+    sprite_name = "player"          # placeholder until Slice's character art is added
+    preview = "player"
+    title = "Slice"
+    blurb = "A blade fighter who builds a charged Down Heavy by landing hits."
+
+    CHARGE_MAX = 3
+    BAR_SIZE = 16
+
+    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p",
+                 controls=None, pad=None, pad_controls=None, slot=None):
+        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+        self.slice_charge = 0
+        self.was_grounded = self.coyote_time == COYOTE_TIME
+        self.deny_timer = 0
+        self.hud_tick = 0
+        self.effects = []
+
+    #---------------- passive: three landed hits charge Down Heavy ----------------
+
+    def on_dealt_hit(self, damage, target):
+        self.slice_charge = min(self.CHARGE_MAX, self.slice_charge + 1)
+
+    def handle_movement(self, currentLevel):
+        if self.deny_timer > 0:
+            self.deny_timer -= 1
+        super().handle_movement(currentLevel)
+
+        grounded = self.coyote_time == COYOTE_TIME
+        if grounded != self.was_grounded:
+            self.slice_charge = 0
+        self.was_grounded = grounded
+
+    #---------------- bleed effect housekeeping ----------------
+
+    def update_attack(self, targets):
+        super().update_attack(targets)
+        for effect in self.effects[:]:
+            effect.update(targets)
+            if effect.done:
+                self.effects.remove(effect)
+
+    def clear_effects(self):
+        for effect in self.effects:
+            effect.delete()
+        self.effects.clear()
+
+    def reset_state(self):
+        self.clear_effects()
+        self.slice_charge = 0
+        self.deny_timer = 0
+        super().reset_state()
+        self.was_grounded = self.coyote_time == COYOTE_TIME
+
+    def cleanup(self):
+        self.clear_effects()
+
+    #---------------- HUD ----------------
+
+    def make_hud(self, x, y):
+        colour = PLAYER_COLOURS[self.slot]
+        self.meter_segments = []
+        for i in range(self.CHARGE_MAX):
+            segment_x = x - 22 + i * 22
+            segment = Box(self.BAR_SIZE, self.BAR_SIZE, (105, 105, 105),
+                          segment_x, y, border=2, border_colour="black", radius=0)
+            self.meter_segments.append(segment)
+        self.meter_label = Text("DOWN B", x, y - 19, 15, colour, outline=2)
+        self.hud_sprites = self.meter_segments + [self.meter_label]
+
+    def update_hud(self):
+        self.hud_tick += 1
+        grounded = self.coyote_time == COYOTE_TIME
+        full = self.slice_charge >= self.CHARGE_MAX
+        shape = 0 if grounded else self.BAR_SIZE / 2
+        for i, segment in enumerate(self.meter_segments):
+            segment.radius = shape
+            if self.deny_timer > 0:
+                segment.colour = (235, 65, 65)
+                segment.alpha = 255
+            elif i < self.slice_charge:
+                segment.colour = PLAYER_COLOURS[self.slot]
+                segment.alpha = 255 if not full or (self.hud_tick // 8) % 2 else 150
+            else:
+                segment.colour = (105, 105, 105)
+                segment.alpha = 100
+        self.meter_label.text = "DOWN B READY" if full else "DOWN B"
+
+    #---------------- input ----------------
+
+    def attackChecks(self, targets=()):
+        if not self.actionable:
+            return
+
+        heavy = self.pressed("heavy")
+        light = self.pressed("light")
+        if not (heavy or light):
+            return
+
+        grounded = self.coyote_time == COYOTE_TIME
+        down = self.held("down")
+        side = self.held("left") or self.held("right")
+        up = self.held("up")
+
+        if heavy:
+            if down:
+                self.slice_down_b(grounded)
+            elif up:
+                self.slice_up_heavy()
+            elif side:
+                self.crosscut()
+            else:
+                self.orbit_dash()
+        else:
+            if down:
+                if grounded:
+                    self.ground_stab()
+                else:
+                    self.dive_slice()
+            elif up:
+                self.rising_slash()
+            elif side:
+                self.side_slash()
+            else:
+                if not self.try_riposte(targets):
+                    self.knife()
+
+    #---------------- HEAVY ----------------
+
+    def orbit_dash(self):
+        self.start_attack(SliceOrbitDash(self))
+
+    def crosscut(self):
+        self.start_attack(SliceCrosscut(self))
+
+    def slice_up_heavy(self):
+        self.start_attack(SliceUpHeavy(self))
+
+    def slice_down_b(self, grounded):
+        if self.slice_charge < self.CHARGE_MAX:
+            self.deny_timer = 20
+            return
+        self.slice_charge = 0
+        if grounded:
+            self.start_attack(Attack(self, width=112, height=245, offset=(0, -130),
+                                     startup=9, active=6, recovery=24,
+                                     damage=18, knockbackx=11, knockbacky=44,
+                                     angle=90, stun=24))
+        else:
+            def drive_down(owner):
+                owner.x_velocity = 0
+                owner.y_velocity = 12
+                owner.NoGravTimer = 0
+            self.start_attack(Attack(self, width=220, height=150, offset=(0, 105),
+                                     startup=6, active=8, recovery=26,
+                                     damage=19, knockbackx=16, knockbacky=52,
+                                     angle=-90, stun=26, on_fire=drive_down))
+
+    #---------------- LIGHT ----------------
+
+    def knife(self):
+        def fire(owner):
+            knife_hit = Hitbox(owner, 18, 12, (0, 0), damage=4,
+                               kbx=8, kby=5, angle=16, stun=9)
+            knife_hit.on_hit = lambda target: owner.effects.append(SliceBleed(owner, target))
+            Projectile(owner.x + 20 * owner.facing, owner.y - 3, owner.facing,
+                       speed=19, lifetime=48, hitbox=knife_hit, angle=4, gravity=0.08)
+        self.start_attack(Attack(self, 1, 1, (0, 0), startup=5, active=0, recovery=12,
+                                 damage=0, knockbackx=0, knockbacky=0,
+                                 angle=0, stun=0, on_fire=fire))
+
+    def side_slash(self):
+        self.start_attack(Attack(self, width=58, height=36, offset=(40, 0),
+                                 startup=3, active=4, recovery=8,
+                                 damage=5, knockbackx=10, knockbacky=6,
+                                 angle=24, stun=10))
+
+    def rising_slash(self):
+        self.start_attack(Attack(self, width=52, height=86, offset=(10, -42),
+                                 startup=4, active=5, recovery=9,
+                                 damage=6, knockbackx=6, knockbacky=12,
+                                 angle=90, stun=12))
+
+    def ground_stab(self):
+        self.start_attack(SliceGroundStab(self))
+
+    def dive_slice(self):
+        def bounce(owner):
+            owner.y_velocity = -12
+            owner.NoGravTimer = 0
+        self.start_attack(Attack(self, width=56, height=52, offset=(0, 30),
+                                 startup=3, active=10, recovery=10,
+                                 damage=6, knockbackx=7, knockbacky=12,
+                                 angle=-82, stun=12, on_connect=bounce))
+
+
 #All character list
 
 CHARACTERS = {

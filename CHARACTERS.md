@@ -1,6 +1,6 @@
 # Indigo – Characters
 
-Indigo has nine playable characters, each with a different moveset and set of mechanics.
+Indigo has ten playable characters, each with a different moveset and set of mechanics.
 
 ## General Gameplay
 
@@ -266,6 +266,38 @@ Some characters have exceptions to the shared movement rules. These are listed b
 | Up | **Shadow Rise** – Creates a hitbox above Sion, then teleports him upwards into it. |
 | Down | **Blood Fountain** – Sends six blood drops upwards before they rain back down. |
 | Side | **Bat Teleport** – Vanishes and reappears ahead, with three bats attacking along the route. |
+
+---
+
+## Slice
+
+*Fast sword fighter who builds charges by landing hits.*
+
+### Passives & Extras
+
+- Every successful hit builds one segment of Slice's **Down B** charge, up to three segments.
+- The meter shows **squares on the ground** and **circles in the air**. Moving between grounded and airborne states resets the charge.
+- The knife's damage-over-time effect does not count towards the meter.
+
+### Light
+
+| Direction | Move |
+|---|---|
+| Neutral | **Knife** – Throws a fast knife with a slight downward arc. A hit applies a small damage-over-time effect. Can become a Riposte after a successful parry. |
+| Up | **Rising Slash** – A sword slash directly upwards. |
+| Down (grounded) | **Ground Stab** – Stabs the ground, then creates a delayed, tall column at the same location. |
+| Down (aerial) | **Dive Slice** – Slashes downwards. Hitting an opponent bounces Slice upwards. |
+| Side | **Side Slash** – A simple forward slice. |
+
+### Heavy
+
+| Direction | Move |
+|---|---|
+| Neutral | **Orbit Dash** – Stalls Slice while an arrow spins around them. Press Heavy again to dash along the arrow's direction, leaving a straight line slash. A hit allows another dash; a miss requires Slice to land before trying again. |
+| Up | **Skybreak** – Jumps upwards with a close hitbox, hangs briefly, then dashes horizontally in the held direction. |
+| Down (grounded) | **Slices Down B** – Requires a full three-hit charge. Creates a wide, powerful vertical attack above Slice. |
+| Down (aerial) | **Aerial Slices Down B** – Requires a full three-hit charge. Creates a very wide downward attack that spikes opponents hard. |
+| Side | **Crosscut** – Simultaneously slashes forward and upwards. The forward hit launches sideways; the upper hit launches upwards. |
 
 ---
 
