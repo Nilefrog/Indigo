@@ -5064,8 +5064,8 @@ class SliceGroundStab(Move):
         self.state, self.timer = "startup", 5
         self.stab = self.add_hitbox(Hitbox(owner, 32, 30, (20, 7),
                                            damage=3, kbx=4, kby=4, angle=25, stun=7))
-        self.column = self.add_hitbox(Hitbox(owner, 90, 245, (0, -132),
-                                             damage=11, kbx=10, kby=29, angle=90, stun=20))
+        self.column = self.add_hitbox(Hitbox(owner, 32, 245, (0, -132),
+                                             damage=5, kbx=5, kby=9, angle=90, stun=10))
 
     def update(self, targets):
         if self.state == "startup":
@@ -5111,9 +5111,9 @@ class SliceCrosscut(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 6
-        self.side = self.add_hitbox(Hitbox(owner, 78, 40, (43, 4),
+        self.side = self.add_hitbox(Hitbox(owner, 52, 88, (43, 4),
                                            damage=7, kbx=13, kby=7, angle=25, stun=14))
-        self.up = self.add_hitbox(Hitbox(owner, 52, 88, (5, -49),
+        self.up = self.add_hitbox(Hitbox(owner, 88, 52, (5, -49),
                                          damage=7, kbx=7, kby=18, angle=90, stun=15))
         # A target caught in the overlap should only be hit once by the crosscut.
         self.up.already_hit = self.side.already_hit
@@ -5152,13 +5152,13 @@ class SliceUpHeavy(Move):
     """Up-heavy: rise with a close hitbox, hang briefly, then dash horizontally."""
     def __init__(self, owner):
         super().__init__(owner)
-        self.state, self.timer = "rise", 6
+        self.state, self.timer = "rise", 9
         self.dash_direction = owner.facing
         self.hitbox = self.add_hitbox(Hitbox(owner, 62, 72, (0, -4),
                                              damage=7, kbx=8, kby=13, angle=80, stun=15))
         self.hitbox.set_active(True)
         owner.x_velocity = 0
-        owner.y_velocity = -13
+        owner.y_velocity = -20
         owner.NoGravTimer = 2
 
     def update(self, targets):
@@ -5166,7 +5166,7 @@ class SliceUpHeavy(Move):
 
         if self.state == "rise":
             o.x_velocity = 0
-            o.y_velocity = -13
+            o.y_velocity = -20
             o.NoGravTimer = 2
             self.hitbox.place(o.x, o.y, self.facing)
             self.hitbox.check(targets, self.facing)
@@ -5207,13 +5207,12 @@ class SliceUpHeavy(Move):
 
 
 class SliceOrbitDash(Move):
-    """Neutral-heavy: hold position while an arrow spins, then dash along it.
+    """Neutral-heavy: hold position while a direction marker rotates around Slice, then dash along it.
     A connected line slash lets Slice repeat; a miss leaves Slice falling until landing."""
     DIRECTIONS = (
         (1.0, 0.0), (0.70710678, 0.70710678), (0.0, 1.0), (-0.70710678, 0.70710678),
         (-1.0, 0.0), (-0.70710678, -0.70710678), (0.0, -1.0), (0.70710678, -0.70710678)
     )
-    ARROWS = ("→", "↘", "↓", "↙", "←", "↖", "↑", "↗")
     DASH_DISTANCE = 216
     STEP = 8
 
@@ -5225,16 +5224,16 @@ class SliceOrbitDash(Move):
         self.just_started = True
         self.dash_hitboxes = []
         colour = PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)]
-        self.arrow = Text(self.ARROWS[self.direction_index], owner.x, owner.y - 40,
-                          28, colour, outline=2, fixed=False)
+        # A small orbiting dot marks the selected dash direction without relying on font glyphs.
+        self.marker = Box(12, 12, colour, owner.x, owner.y - 40,
+                          border=2, border_colour="white", radius=6, fixed=False)
         owner.x_velocity = 0
         owner.y_velocity = 0
         owner.NoGravTimer = 2
 
-    def _place_arrow(self):
+    def _place_marker(self):
         dx, dy = self.DIRECTIONS[self.direction_index]
-        self.arrow.text = self.ARROWS[self.direction_index]
-        self.arrow.go_to(self.owner.x + dx * 43, self.owner.y + dy * 43)
+        self.marker.go_to(self.owner.x + dx * 43, self.owner.y + dy * 43)
 
     def _clear_dash_hitboxes(self):
         for hb in self.dash_hitboxes:
@@ -5289,15 +5288,15 @@ class SliceOrbitDash(Move):
         o.x_velocity = 0
         o.y_velocity = 0
         if landed:
-            # The arrow starts spinning again, ready for another press.
+            # The direction marker starts rotating again, ready for another press.
             o.NoGravTimer = 2
             self.state = "aim"
             self.spin_timer = 0
         else:
             self.state = "missed"
             o.NoGravTimer = 0
-            self.arrow.delete()
-            self.arrow = None
+            self.marker.delete()
+            self.marker = None
 
     def update(self, targets):
         o = self.owner
@@ -5312,11 +5311,11 @@ class SliceOrbitDash(Move):
                 return
 
             self.spin_timer += 1
-            if self.spin_timer >= 3:
+            if self.spin_timer >= 10:
                 self.direction_index = (self.direction_index + 1) % len(self.DIRECTIONS)
                 self.spin_timer = 0
-            if self.arrow is not None:
-                self._place_arrow()
+            if self.marker is not None:
+                self._place_marker()
 
         elif self.state == "missed":
             # A miss cannot be repeated until Slice lands.
@@ -5324,9 +5323,9 @@ class SliceOrbitDash(Move):
                 self.end(recovery=8)
 
     def cancel(self):
-        if self.arrow is not None:
-            self.arrow.delete()
-            self.arrow = None
+        if self.marker is not None:
+            self.marker.delete()
+            self.marker = None
         self._clear_dash_hitboxes()
         super().cancel()
 
