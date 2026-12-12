@@ -1572,7 +1572,22 @@ class PoleGrapple(Move):
             if self.target is not None:
                 self.state, self.timer = "pull", 22
             elif self.projectile not in projectiles:      # it flew off without hitting anyone
-                self.state, self.timer = "recovery", 18
+                # A miss still gives Cleaning Lady a small upward pull toward the pole's tip.
+                self.state, self.timer = "miss_pull", 14
+
+        elif self.state == "miss_pull":
+            self.timer -= 1
+            dx = self.projectile.x - o.x
+            dy = self.projectile.y - o.y
+            dist = math.hypot(dx, dy) or 1
+            if dist < 10 or self.timer <= 0:
+                o.x_velocity *= 0.35
+                o.y_velocity = min(o.y_velocity, -3)
+                self.end(recovery=18)
+            else:
+                o.x_velocity = dx / dist * 13
+                o.y_velocity = dy / dist * 17
+                o.NoGravTimer = 2
 
         elif self.state == "pull":
             self.timer -= 1
@@ -6368,7 +6383,7 @@ class MrClaus(Player):
     title = "Mr Claus"
     blurb = "A festive fighter who builds snowstorms and uses presents and a sleigh."
 
-    SNOW_CHARGE_MAX = 35
+    SNOW_CHARGE_MAX = 10
     STORM_DURATION = 360
     STORM_INTERVAL = 17
 
@@ -6398,7 +6413,8 @@ class MrClaus(Player):
             box.alpha = 255 if i < filled else 45
 
     def on_dealt_hit(self, damage, target):
-        self.snow_charge = min(self.SNOW_CHARGE_MAX, self.snow_charge + max(1, damage))
+        # One landed hit adds one charge, regardless of its damage.
+        self.snow_charge = min(self.SNOW_CHARGE_MAX, self.snow_charge + 1)
         if self.snow_charge >= self.SNOW_CHARGE_MAX and self.storm_timer <= 0:
             self.snow_charge = 0
             self.storm_timer = self.STORM_DURATION
