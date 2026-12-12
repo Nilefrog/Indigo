@@ -436,13 +436,14 @@ class Attack(Move):
     def __init__(self, owner, width, height, offset, startup, active, recovery,
                  damage, knockbackx, knockbacky, angle, stun,
                  mode="angle", on_fire=None, on_connect=None, hitstop=None,
-                 sprite_name=None, pose_sprite_name=None, pose_frames=0, sprite_frames=None):
+                 sprite_name=None, pose_sprite_name=None, pose_frames=0, sprite_frames=None, on_end=None):
         super().__init__(owner)
         self.startup, self.active, self.recovery = startup, active, recovery
         self.total_frames = startup + active + recovery
         self.frame = 0
         self.on_fire = on_fire
         self.on_connect = on_connect
+        self.on_end = on_end
         self.sprite_name = sprite_name
         self.sprite_frames = sprite_frames
         if sprite_frames is not None:
@@ -531,6 +532,8 @@ class Attack(Move):
         if self.frame >= self.total_frames:
             self.finished = True
             self.cancel()
+            if self.on_end:
+                self.on_end(o)
 
 
 projectiles = []
@@ -5307,8 +5310,9 @@ class SliceOrbitDash(Move):
         segment_count = max(1, math.ceil(travelled / 12))
         shared_hits = set()
 
-        # Overlapping, wider hitboxes form a visible line along the dash path.
-        # They stay active briefly after the dash, rather than disappearing immediately.
+        # Check trail segments from the start outward. The first hit stops the dash.
+        self.dash_landed = False
+        hit_x, hit_y = end_x, end_y
         for i in range(segment_count + 1):
             fraction = i / segment_count
             x = start_x + (end_x - start_x) * fraction
@@ -5321,13 +5325,15 @@ class SliceOrbitDash(Move):
             hb.place(x, y, 1)
             self.dash_hitboxes.append(hb)
             self.hitboxes.append(hb)
-
-        self.dash_landed = False
-        for hb in self.dash_hitboxes:
-            self.dash_landed = hb.check(targets, 1) or self.dash_landed
+            if hb.check(targets, 1):
+                self.dash_landed = True
+                hit_x, hit_y = x, y
+                break
             if self.cancelled:
                 return
 
+        # A hit cuts movement short at the first point of contact.
+        o.x, o.y = hit_x, hit_y
         o.x_velocity = 0
         o.y_velocity = 0
         o.NoGravTimer = 0
@@ -5560,7 +5566,8 @@ class Slice(Player):
             self.start_attack(Attack(self, width=220, height=150, offset=(0, 105),
                                      startup=6, active=8, recovery=26,
                                      damage=19, knockbackx=16, knockbacky=52,
-                                     angle=-90, stun=26, on_fire=drive_down))
+                                     angle=-90, stun=26, on_fire=drive_down,
+                                     on_end=lambda owner: setattr(owner, "y_velocity", -20)))
 
     #---------------- LIGHT ----------------
 
@@ -5880,8 +5887,17 @@ def process_kos(ko_list):
         return
     doomed = []
     for p in ko_list:
+        # Save the credited attacker before credit_ko clears last_attacker.
+        killer_stats = p.stats.last_attacker
+        recent_kill = (killer_stats is not None
+                       and killer_stats is not p.stats
+                       and ms.State.frame - p.stats.last_attacker_frame <= ms.CREDIT_FRAMES)
         for message, colour in ms.credit_ko(p.stats, stock_rules(), all_stats):
             ui.feed.add(message, colour)
+        if recent_kill:
+            killer = next((fighter for fighter in players if fighter.stats is killer_stats), None)
+            if isinstance(killer, Slice):
+                killer.slice_charge = killer.CHARGE_MAX
         if stock_rules() and p.stats.stocks <= 0:
             doomed.append(p)
         else:
