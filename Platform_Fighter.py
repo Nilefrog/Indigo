@@ -5886,6 +5886,8 @@ class Godhunter(Player):
     def reset_state(self):
         super().reset_state()
         self.hits_taken = 0
+        self.used_up_special = False
+        self.used_side_special = False
 
     def should_die(self):
         return self.hits_taken >= self.MAX_HITS
