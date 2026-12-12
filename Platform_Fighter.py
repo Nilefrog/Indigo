@@ -5374,14 +5374,13 @@ class SliceOrbitDash(Move):
             if self.linger_timer <= 0:
                 self._clear_dash_hitboxes()
                 if self.dash_landed:
-                    # A hit allows another directional dash, as in the original move.
-                    self.state = "aim"
-                    o.x_velocity = 0
-                    o.y_velocity = 0
-                    o.NoGravTimer = 2
+                    # A confirmed hit ends this use of Neutral Heavy. The player
+                    # can press Neutral Heavy again to start a fresh dash.
+                    o.NoGravTimer = 0
                     if self.marker is not None:
-                        self.marker.visible = True
-                        self._place_marker()
+                        self.marker.delete()
+                        self.marker = None
+                    self.end(recovery=6)
                 else:
                     self.state = "missed"
                     o.NoGravTimer = 0
