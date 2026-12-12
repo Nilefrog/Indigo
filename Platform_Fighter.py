@@ -6026,11 +6026,12 @@ class ClausSnowSpike:
         self.grounded = target.coyote_time == COYOTE_TIME
         self.x = target.x + sim_rng.randint(-18, 18)
         self.y = target.y + 38 if self.grounded else Stage.camera.y - Screen.height / 2 - 24
-        self.timer = 38
+        self.timer = 90
         self.hitbox = Hitbox(owner, 22, 34, (0, 0), damage=3,
                              kbx=4, kby=7, angle=90 if self.grounded else -90,
                              stun=11, colour=colour)
         self.hitbox.set_active(True)
+        self.hitbox.projectile = self
 
     def update(self, targets, tilemap):
         if self.grounded and self.target in players:
