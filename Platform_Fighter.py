@@ -1583,7 +1583,7 @@ class PoleGrapple(Move):
             if dist < 10 or self.timer <= 0:
                 o.x_velocity *= 0.35
                 o.y_velocity = min(o.y_velocity, -3)
-                self.end(recovery=18)
+                self.end(recovery=0)
             else:
                 o.x_velocity = dx / dist * 13
                 o.y_velocity = dy / dist * 17
