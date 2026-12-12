@@ -5616,15 +5616,15 @@ class Slice(Player):
 #==========================================================
 
 class GodhunterSpike:
-    """A thrown spike that erupts into a short upward hitbox when it lands."""
+    """A thrown spike that can hit while travelling, then erupts upward on landing."""
     def __init__(self, owner, x, y, vx, vy):
         self.owner, self.x, self.y = owner, x, y
         self.vx, self.vy = vx, vy
         self.age = 0
         self.erupting = False
-        self.hitbox = Hitbox(owner, 18, 58, (0, -29), damage=5,
-                             kbx=4, kby=12, angle=88, stun=15)
-        self.hitbox.set_active(False)
+        self.hitbox = Hitbox(owner, 24, 24, (0, 0), damage=4,
+                             kbx=5, kby=4, angle=18, stun=12)
+        self.hitbox.set_active(True)
         self.done = False
 
     def update(self, targets, tilemap):
@@ -5636,18 +5636,32 @@ class GodhunterSpike:
             self.y += self.vy
             self.vy += 0.48
             self.age += 1
+            self.hitbox.place(self.x, self.y, self.owner.facing)
+            if self.hitbox.check(targets, self.owner.facing):
+                self.delete()
+                if self in projectiles:
+                    projectiles.remove(self)
+                return
             if tilemap.is_solid(self.x, self.y + 8) and self.vy > 0:
                 self.y = old_y
                 self.erupting = True
                 self.age = 0
+                # Re-use the projectile hitbox for the upward eruption.
+                self.hitbox.zone.width = 18
+                self.hitbox.zone.height = 58
+                self.hitbox.offset = (0, -29)
+                self.hitbox.already_hit.clear()
                 self.hitbox.set_active(True)
+                Particles.burst(self.x, self.y - 8, count=14,
+                                colour=(190, 205, 225), speed=(2, 6),
+                                life=(12, 24), size=(2, 5), gravity=0.12,
+                                drag=0.94)
         else:
             self.hitbox.place(self.x, self.y, self.owner.facing)
             self.hitbox.check(targets, self.owner.facing)
             self.age += 1
             if self.age >= 10:
-                self.hitbox.delete()
-                self.done = True
+                self.delete()
                 if self in projectiles:
                     projectiles.remove(self)
 
@@ -5663,7 +5677,7 @@ class GodhunterTeleportDive(Move):
         self.state, self.timer = "steer", 38
         self.hitbox = self.add_hitbox(Hitbox(owner, 64, 92, (0, 35), damage=10,
                                              kbx=10, kby=17, angle=-88, stun=20))
-        owner.x = Stage.camera.x
+        # Keep the player's current horizontal position; move them to the top of the view.
         owner.y = Stage.camera.y - Screen.height / 2 + 48
         owner.x_velocity = owner.y_velocity = 0
         owner.NoGravTimer = 40
@@ -5687,26 +5701,18 @@ class GodhunterTeleportDive(Move):
                 if self.cancelled:
                     return
                 self.hitbox.set_active(False)
-                self.state, self.timer = "rebound", 10
+                # A successful hit ends the dive. The rebound is the finish, not
+                # the start of another downward slam.
                 o.y_velocity = -15
-                o.NoGravTimer = 12
+                o.NoGravTimer = 0
+                self.end(recovery=18)
+                return
             else:
                 self.timer -= 1
                 if o.coyote_time == COYOTE_TIME or self.timer <= 0:
                     self.hitbox.set_active(False)
                     self.end(recovery=12)
-        elif self.state == "rebound":
-            o.NoGravTimer = 2
-            o.y_velocity = -15
-            self.timer -= 1
-            if self.timer <= 0:
-                self.state, self.timer = "spike", 1
-                o.y_velocity = 0
-        elif self.state == "spike":
-            o.y_velocity = 16
-            self.timer -= 1
-            if self.timer <= 0:
-                self.end(recovery=12)
+
 
 
 class GodhunterSideCharge(Move):
@@ -5848,6 +5854,28 @@ class Godhunter(Player):
                  controls=None, pad=None, pad_controls=None, slot=None):
         super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
         self.hits_taken = 0
+        self.used_up_special = False
+        self.used_side_special = False
+        self.hits_left_hud = None
+
+    def make_hud(self, x, y):
+        super().make_hud(x, y)
+        self.hits_left_hud = Text(f"HITS LEFT  {self.MAX_HITS}", x, y - 18,
+                                  20, "white", outline=2)
+        self.hud_sprites.append(self.hits_left_hud)
+
+    def update_hud(self):
+        if self.hits_left_hud is not None:
+            remaining = max(0, self.MAX_HITS - self.hits_taken)
+            self.hits_left_hud.text = f"HITS LEFT  {remaining}/{self.MAX_HITS}"
+
+    def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
+        super().handle_movement(currentLevel)
+        landed = self.coyote_time == COYOTE_TIME and not was_grounded
+        if landed:
+            self.used_up_special = False
+            self.used_side_special = False
 
     def on_hit(self):
         super().on_hit()
@@ -5894,8 +5922,14 @@ class Godhunter(Player):
             if down:
                 if grounded: self.rising_cross()
                 else: self.aerial_dive()
-            elif up: self.teleport_dive()
-            elif side: self.side_charge()
+            elif up:
+                if not self.used_up_special:
+                    self.used_up_special = True
+                    self.teleport_dive()
+            elif side:
+                if not self.used_side_special:
+                    self.used_side_special = True
+                    self.side_charge()
             else: self.heavy_bolt()
 
     #---------------- LIGHT ----------------
@@ -5951,7 +5985,7 @@ class Godhunter(Player):
     def heavy_bolt(self):
         def fire(owner):
             hb = Hitbox(owner, 30, 30, (0, 0), damage=14,
-                        kbx=19, kby=14, angle=14, stun=26)
+                        kbx=14, kby=10, angle=14, stun=26)
             Projectile(owner.x + 20 * owner.facing, owner.y,
                        owner.facing, speed=20, lifetime=65,
                        hitbox=hb, angle=0, gravity=0.55)
