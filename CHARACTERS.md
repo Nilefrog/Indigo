@@ -301,6 +301,38 @@ Some characters have exceptions to the shared movement rules. These are listed b
 
 ---
 
+## Godhunter
+
+*Fragile executioner with a deadly riposte and spike attacks.*
+
+### Passives & Extras
+
+- Godhunter is eliminated after taking **10 successful hits**, regardless of damage.
+- Parried attacks do not count towards the hit limit.
+- A riposte against an opponent above **100%** executes them immediately and creates a tall vertical strike at their location.
+
+### Light
+
+| Direction | Move |
+|---|---|
+| Neutral | **Spike Burst** – Throws a cluster of spikes. They travel forward, fall, then erupt upwards where they land. |
+| Up | **Up Slash** – A quick upward slash. |
+| Down (grounded) | **Pull Shot** – Fires a projectile that pulls an opponent directly towards Godhunter. |
+| Down (aerial) | **Dive Slash** – A downward slash that bounces Godhunter upwards on hit and releases spikes. |
+| Side | **Side Slash** – A straightforward horizontal slash. |
+
+### Heavy
+
+| Direction | Move |
+|---|---|
+| Neutral | **Heavy Bolt** – Fires a fast, heavy projectile with strong knockback. |
+| Up | **Teleport Dive** – Teleports to the top of the view, allows brief horizontal steering, then crashes down. Hitting an opponent rebounds Godhunter upwards before a second spike dive. |
+| Down (grounded) | **Rising Cross** – Launches upwards, then strikes horizontally while descending. |
+| Down (aerial) | **Aerial Dive** – Dashes downwards. Hitting an opponent launches them forward and down while bouncing Godhunter upwards. |
+| Side | **Side Charge** – A very fast horizontal charge. Holding Heavy extends its distance. |
+
+---
+
 ## Casino
 
 *Gambler. Everything is a coin flip.*
