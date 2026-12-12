@@ -5648,6 +5648,8 @@ class GodhunterSpike:
             if self.age >= 10:
                 self.hitbox.delete()
                 self.done = True
+                if self in projectiles:
+                    projectiles.remove(self)
 
     def delete(self):
         self.hitbox.delete()
@@ -5909,9 +5911,10 @@ class Godhunter(Player):
     def spike_burst(self):
         def fire(owner):
             for fan in (-32, -16, 0, 16, 32):
+                angle = math.radians(fan)
                 spike = GodhunterSpike(owner, owner.x + 14 * owner.facing,
-                                       owner.y - 2, 8 * owner.facing,
-                                       -2.5 - abs(fan) * 0.025)
+                                       owner.y - 2, 8 * math.cos(angle) * owner.facing,
+                                       -8 * math.sin(angle) - 2.5)
                 projectiles.append(spike)
         self.start_attack(Attack(self, 1, 1, (0, 0), 6, 0, 16,
                                  0, 0, 0, 0, 0, on_fire=fire))
