@@ -21,7 +21,7 @@ Download the latest release from the [Releases](https://github.com/Nilefrog/Indi
 
 ## Characters
 
-Indigo has 11 playable characters, each with their own moves and mechanics.
+Indigo has 12 playable characters, each with their own moves and mechanics.
 
 See [CHARACTERS.md](CHARACTERS.md) for the full character and moveset reference.
 

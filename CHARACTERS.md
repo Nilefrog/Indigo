@@ -1,6 +1,6 @@
 # Indigo – Characters
 
-Indigo has ten playable characters, each with a different moveset and set of mechanics.
+Indigo has twelve playable characters, each with a different moveset and set of mechanics.
 
 ## General Gameplay
 
@@ -330,6 +330,38 @@ Some characters have exceptions to the shared movement rules. These are listed b
 | Down (grounded) | **Rising Cross** – Launches upwards, then strikes horizontally while descending. |
 | Down (aerial) | **Aerial Dive** – Dashes downwards. Hitting an opponent launches them forward and down while bouncing Godhunter upwards. |
 | Side | **Side Charge** – A very fast horizontal charge. Holding Heavy extends its distance. |
+
+---
+
+
+## Mr Claus
+
+*Festive fighter who builds snowstorms and uses presents and a sleigh.*
+
+### Passives & Extras
+
+- Dealing damage fills a five-step snow meter.
+- At full charge, a snowstorm starts automatically and rains small snow spikes for a short time.
+- Snow spikes fall onto airborne opponents and rise from beneath grounded opponents. Their colour matches Mr Claus's player colour.
+- The storm ends naturally, or immediately when Mr Claus is KO'd or respawns.
+
+### Light
+
+| Direction | Move |
+|---|---|
+| Neutral (hold) | **Snowball Cannon** – Fires snowballs while held. After five shots, fires a five-snowball volley and overheats briefly. |
+| Up | **Hat Swing** – Swings forward, overhead, then across the other side, with short pauses between each swing. |
+| Down | **Sleigh Drop** – Calls a sleigh down from above. It bursts into a spread of snowballs when it hits the floor or an opponent. |
+| Side | **Hat Toss** – Swings his hat sideways and fires a small snow projectile. |
+
+### Heavy
+
+| Direction | Move |
+|---|---|
+| Neutral | **Christmas Tree** – Grows a damaging tree from the nearest floor, even when used in mid-air. |
+| Up | **Sleigh Ride** – Flies around for a short time with directional control. Recharges on landing. |
+| Down | **Present** – Drops a present that arms after three seconds. Claus gets a healing, damage or knockback buff; an opponent opening it triggers an explosion, damaging gas or a powerful upward projectile. |
+| Side | **Sack Grab** – Traps an opponent in Santa's sack. They cannot act while carried; press Side Heavy again to throw them forward, or wait for release. |
 
 ---
 
