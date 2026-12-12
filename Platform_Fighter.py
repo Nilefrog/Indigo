@@ -5069,7 +5069,7 @@ class SliceGroundStab(Move):
         self.stab = self.add_hitbox(Hitbox(owner, 32, 30, (20, 7),
                                            damage=3, kbx=4, kby=4, angle=25, stun=7))
         self.column = self.add_hitbox(Hitbox(owner, 32, 245, (0, -132),
-                                             damage=5, kbx=5, kby=9, angle=90, stun=10))
+                                             damage=7, kbx=5, kby=13, angle=90, stun=13))
 
     def update(self, targets):
         if self.state == "startup":
@@ -5086,7 +5086,11 @@ class SliceGroundStab(Move):
             self.timer -= 1
             if self.timer <= 0:
                 self.stab.set_active(False)
-                self.state, self.timer = "delay", 36
+                self.state, self.timer = "delay", 60
+                # Release movement during the wind-up. The column remains locked
+                # to the original stab location while Slice can walk away.
+                self.owner.actionableTimer = 0
+                self.owner.actionable = True
                 self.warning_frame = 0
                 # Mark the exact floor position where the delayed column will erupt.
                 Particles.burst(self.origin[0], self.origin[1] + 16, count=22,
@@ -5558,15 +5562,15 @@ class Slice(Player):
                                      damage=18, knockbackx=11, knockbacky=44,
                                      angle=90, stun=24))
         else:
-            def drive_down(owner):
-                owner.x_velocity = 0
-                owner.y_velocity = 12
-                owner.NoGravTimer = 0
+            # Launch immediately when the aerial Down B is started, rather than
+            # waiting for startup or the attack's recovery to finish.
+            self.x_velocity = 0
+            self.y_velocity = -17
+            self.NoGravTimer = 0
             self.start_attack(Attack(self, width=220, height=150, offset=(0, 105),
                                      startup=6, active=8, recovery=26,
                                      damage=19, knockbackx=16, knockbacky=52,
-                                     angle=-90, stun=26, on_fire=drive_down,
-                                     on_end=lambda owner: setattr(owner, "y_velocity", -20)))
+                                     angle=-90, stun=26))
 
     #---------------- LIGHT ----------------
 
