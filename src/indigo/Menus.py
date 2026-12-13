@@ -2,10 +2,10 @@ import inspect
 
 import pygame
 
-import MatchSystem as ms  # crowns + the renameable match awards
-from Controls import *
-from GameSnake import *
-from Remote import Remote  # phones used as controllers (see Remote.py)
+import indigo.MatchSystem as ms  # crowns + the renameable match awards
+from indigo.Controls import *
+from indigo.GameSnake import *
+from indigo.Remote import Remote  # phones used as controllers (see Remote.py)
 
 # Really, Really Overly Complicated Menu System, That Is essentially verbatim copied from around the internet.
 

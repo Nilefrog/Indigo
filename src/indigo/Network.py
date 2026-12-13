@@ -15,7 +15,6 @@ Messages are JSON, each with a 4 byte length in front. Every message has a "t" (
 
 import json
 import math
-import os
 import queue
 import random
 import re
@@ -24,6 +23,8 @@ import struct
 import threading
 import time
 import zlib
+
+from indigo.game import game
 
 DEFAULT_PORT = 7777
 PROTOCOL = 1  # bump when the messages change, so old and new versions refuse to talk
@@ -466,7 +467,7 @@ class LobbyServer:
 
     def _pump(self, lobby):
         """Sends out every frame that now has everyone's buttons."""
-        match = lobby.match
+        match = game.match
         while match is not None:
             need = match.slots - match.gone
             row = match.inputs.get(match.next, {})

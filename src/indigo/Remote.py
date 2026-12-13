@@ -30,8 +30,8 @@ import time
 
 import pygame
 
-from ControllerPage import PAGE
-from GameSnake import Screen
+from indigo.ControllerPage import PAGE
+from indigo.GameSnake import Screen
 
 # The order of the buttons in the number the phone sends (bit 0 first). Must match BITS in ControllerPage.py.
 BITS = (
