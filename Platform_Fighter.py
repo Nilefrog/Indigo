@@ -6176,6 +6176,8 @@ class PainTrade(Move):
             "heavy"
         ):  # (age > 1 so the press that started the move doesn't also lock it)
             o.apply_pain(self.amount)
+            if isinstance(o, Sion):
+                o.start_pain_bond()
             self.end(recovery=14)
         elif o.pressed("parry") or self.age >= self.TIMEOUT:
             self.end(recovery=8)  # cancelled, nothing applied
@@ -6300,10 +6302,10 @@ class ShadowRise(Move):
                 70,
                 (0, 0),
                 damage=7,
-                kbx=4,
-                kby=12,
+                kbx=5,
+                kby=34,
                 angle=90,
-                stun=16,
+                stun=18,
                 colour=SION_BLOOD,
             )
         )
@@ -6340,6 +6342,96 @@ class ShadowRise(Move):
 
     def cancel(self):
         self.owner.NoGravTimer = 0
+        super().cancel()
+
+
+class SionDive(Move):
+    """Down + light: dive diagonally forward, spike an opponent, then pogo upward on hit."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.timer = 24
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 58, 66, (24, 24), damage=7, kbx=8, kby=20, angle=-86,
+                   stun=18, colour=SION_BLOOD)
+        )
+        self.hitbox.set_active(True)
+        owner.x_velocity = 9 * self.facing
+        owner.y_velocity = 12
+        owner.NoGravTimer = 2
+
+    def update(self, targets):
+        o = self.owner
+        o.x_velocity = 9 * self.facing
+        o.y_velocity = 13
+        o.NoGravTimer = 2
+        self.hitbox.place(o.x, o.y, self.facing)
+        if self.hitbox.check(targets, self.facing):
+            if self.cancelled:
+                return
+            o.x_velocity = 4 * self.facing
+            o.y_velocity = -15
+            o.NoGravTimer = 0
+            self.end(recovery=8)
+            return
+        self.timer -= 1
+        if o.coyote_time == COYOTE_TIME or self.timer <= 0:
+            self.end(recovery=12)
+
+
+class SionChargedSlash(Move):
+    """Neutral light: hold light to charge a heavy sideways slash with a slight upward launch."""
+
+    MAX_CHARGE = 42
+    ACTIVE_FRAMES = 5
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.phase = "charge"
+        self.charge = 0
+        self.timer = 0
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 76, 48, (42, 0), damage=7, kbx=14, kby=20, angle=18,
+                   stun=15, colour=SION_BLOOD)
+        )
+        self.glow = Zone(owner.x, owner.y, 36, 54, SION_BLOOD, "CHARGING")
+        self.glow.visible = True
+        self.hitbox.set_active(False)
+
+    def update(self, targets):
+        o = self.owner
+        if self.phase == "charge":
+            self.charge = min(self.MAX_CHARGE, self.charge + 1)
+            o.x_velocity *= 0.65
+            self.glow.x, self.glow.y = o.x, o.y
+            self.glow.width = 34 + self.charge * 0.7
+            self.glow.height = 48 + self.charge * 0.8
+            if self.charge % 7 == 0:
+                Particles.burst(
+                    o.x + 18 * self.facing, o.y, count=5, colour=SION_BLOOD,
+                    direction=90 if self.facing > 0 else 270, spread=55,
+                    speed=(1, 4), life=(8, 15), size=(2, 3), gravity=0
+                )
+            if not o.held("light") or self.charge >= self.MAX_CHARGE:
+                fraction = self.charge / self.MAX_CHARGE
+                self.hitbox.damage = 7 + round(3 * fraction)
+                self.hitbox.kbx = 14 + 12 * fraction
+                self.hitbox.kby = 20 + 5 * fraction
+                self.phase = "active"
+                self.timer = self.ACTIVE_FRAMES
+                self.hitbox.set_active(True)
+
+        elif self.phase == "active":
+            self.hitbox.place(o.x, o.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.timer -= 1
+            if self.timer <= 0:
+                self.end(recovery=12)
+
+    def cancel(self):
+        self.glow.delete()
         super().cancel()
 
 
@@ -6445,6 +6537,24 @@ class Sion(Player):
         )
         self.rises = SION_MAX_RISES
         self.effects = []
+        self.bond_timer = 0
+        self.knockback_resistance = 1.0
+        self.bond_aura = Zone(self.x, self.y, 46, 62, SION_BLOOD, "PAIN BOND")
+        self.bond_aura.visible = False
+
+    def clear_pain_bond(self):
+        self.bond_timer = 0
+        self.knockback_resistance = 1.0
+        self.bond_aura.visible = False
+
+    def start_pain_bond(self):
+        self.bond_timer = 7 * Screen.fps
+        self.knockback_resistance = 0.25
+        self.bond_aura.visible = True
+        Particles.burst(
+            self.x, self.y, count=22, colour=[SION_BLOOD, (255, 80, 120)],
+            speed=(2, 6), life=(14, 28), size=(2, 4), gravity=0
+        )
 
     # ---------------- Pain Trade ----------------
 
@@ -6496,12 +6606,22 @@ class Sion(Player):
     # ---------------- housekeeping ----------------
 
     def handle_movement(self, currentLevel):
+        if self.bond_timer > 0:
+            self.bond_timer -= 1
+            if self.bond_timer == 0:
+                self.clear_pain_bond()
         if self.coyote_time == COYOTE_TIME:
             self.rises = SION_MAX_RISES
         return super().handle_movement(currentLevel)
 
     def update_attack(self, targets):
         super().update_attack(targets)
+        if self.bond_timer > 0:
+            self.bond_aura.visible = True
+            self.bond_aura.x, self.bond_aura.y = self.x, self.y
+            pulse = math.sin(ms.State.frame / 6) * 5
+            self.bond_aura.width = 46 + pulse
+            self.bond_aura.height = 62 + pulse
         for effect in self.effects[:]:
             effect.update(targets)
             if effect.done:
@@ -6513,6 +6633,7 @@ class Sion(Player):
         self.effects.clear()
 
     def reset_state(self):
+        self.clear_pain_bond()
         self.vanished = False
         self.pain = 0
         self.heal_left = SION_HEAL_BUDGET
@@ -6523,6 +6644,8 @@ class Sion(Player):
 
     def cleanup(self):
         self.clear_effects()
+        self.clear_pain_bond()
+        self.bond_aura.delete()
         self.vanished = False
 
     # ---------------- HUD ----------------
@@ -6601,21 +6724,22 @@ class Sion(Player):
                 self.pain_trade()
         else:
             if down:
-                self.low_slice()
+                self.dive_slice()
             elif up:
                 self.upper_slice()
             elif side:
-                self.slash()
+                self.low_slice()
             else:
-                # Neutral light: riposte if someone nearby was just parried, otherwise the pulling slash
+                # Neutral light: riposte if someone nearby was just parried, otherwise charge the new slash.
                 if not self.try_riposte(targets):
-                    self.hook_slash()
+                    self.charged_slash()
 
     # ---------------- HEAVY ----------------
 
     def pain_trade(
         self,
     ):  # neutral + heavy: pick a number, press heavy again to lock it in
+        self.clear_pain_bond()
         self.start_attack(PainTrade(self))
 
     def bat_teleport(
@@ -6689,9 +6813,15 @@ class Sion(Player):
 
     # ---------------- LIGHT ----------------
 
+    def dive_slice(self):
+        self.start_attack(SionDive(self))
+
+    def charged_slash(self):
+        self.start_attack(SionChargedSlash(self))
+
     def hook_slash(
         self,
-    ):  # neutral + light: a slash out in front of him that drags the victim in towards him
+    ):  # retained for Casino's borrowed move pool
         self.start_attack(
             Attack(
                 self,
@@ -7292,6 +7422,8 @@ class Casino(Player):
             currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
         )
         self.coins = 0  # the coin meter (0 - 3)
+        self.up_specials = 2
+        self.was_grounded = self.coyote_time == COYOTE_TIME
         self.effects = []
         self.hud_tick = 0
         self.tick = 0
@@ -7538,6 +7670,16 @@ class Casino(Player):
         if self._portals is not None:
             self._portals.clear()
         super().reset_state()
+        self.up_specials = 2
+        self.was_grounded = self.coyote_time == COYOTE_TIME
+
+    def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
+        super().handle_movement(currentLevel)
+        grounded = self.coyote_time == COYOTE_TIME
+        if grounded and not was_grounded:
+            self.up_specials = 2
+        self.was_grounded = grounded
 
     def should_die(self):
         return (
@@ -7689,6 +7831,9 @@ class Casino(Player):
     def coin_dash(
         self,
     ):  # up + heavy: delayed, aimable dash with a trail (see CasinoDash)
+        if self.up_specials <= 0:
+            return
+        self.up_specials -= 1
         self.start_attack(CasinoDash(self))
 
     # ---------------- LIGHT ----------------
@@ -8238,6 +8383,76 @@ class SliceOrbitDash(Move):
         super().cancel()
 
 
+class SliceGroundWave:
+    """A low blade wave that follows the floor and erupts upward when an opponent is above it."""
+
+    SPEED = 11
+    LIFE = 70
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.facing = owner.facing
+        self.x = owner.x + 24 * self.facing
+        self.life = self.LIFE
+        self.done = False
+        self.floor_y = floor_below(self.x, owner.y + 12, limit=100)
+        if self.floor_y is None:
+            self.done = True
+            self.visual = None
+            self.hitbox = None
+            return
+        self.y = self.floor_y - 8
+        self.visual = Box(
+            48, 14, (150, 205, 255), self.x, self.y,
+            border=2, border_colour=(235, 245, 255), radius=7, fixed=False
+        )
+        self.hitbox = Hitbox(
+            owner, 54, 100, (0, -48), damage=10, kbx=11, kby=16,
+            angle=74, stun=18, colour=(150, 205, 255)
+        )
+        self.hitbox.set_active(False)
+
+    def update(self, targets):
+        if self.done:
+            return
+        next_x = self.x + self.SPEED * self.facing
+        next_floor = floor_below(next_x, self.floor_y + 4, limit=90)
+        # A missing floor means the wave reached a ledge. A wall also stops it.
+        if next_floor is None or level.is_solid(next_x, next_floor - 24):
+            self.delete()
+            return
+        if abs(next_floor - self.floor_y) > level.tile_size:
+            self.delete()
+            return
+        self.x, self.floor_y = next_x, next_floor
+        self.y = self.floor_y - 8
+        self.visual.go_to(self.x, self.y)
+
+        trigger = pygame.Rect(round(self.x - 36), round(self.floor_y - 112), 72, 110)
+        above = any(target._hitbox_rect().colliderect(trigger) for target in targets)
+        self.hitbox.set_active(above)
+        if above:
+            self.hitbox.place(self.x, self.floor_y - 8, self.facing)
+            if self.hitbox.check(targets, self.facing):
+                self.delete()
+                return
+
+        self.life -= 1
+        if self.life <= 0:
+            self.delete()
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+        if self.hitbox is not None:
+            self.hitbox.delete()
+            self.hitbox = None
+
+
 class Slice(Player):
     sprite_name = "player"  # placeholder until Slice's character art is added
     preview = "player"
@@ -8337,6 +8552,7 @@ class Slice(Player):
         self.hud_tick += 1
         grounded = self.coyote_time == COYOTE_TIME
         full = self.slice_charge >= self.CHARGE_MAX
+        ready = self.slice_charge >= (self.CHARGE_MAX if grounded else 2)
         shape = 0 if grounded else self.BAR_SIZE / 2
         for i, segment in enumerate(self.meter_segments):
             segment.radius = shape
@@ -8349,7 +8565,7 @@ class Slice(Player):
             else:
                 segment.colour = (105, 105, 105)
                 segment.alpha = 100
-        self.meter_label.text = "DOWN B READY" if full else "DOWN B"
+        self.meter_label.text = "DOWN B READY" if ready else "DOWN B"
 
     # ---------------- input ----------------
 
@@ -8406,25 +8622,22 @@ class Slice(Player):
         self.start_attack(SliceUpHeavy(self))
 
     def slice_down_b(self, grounded):
-        if self.slice_charge < self.CHARGE_MAX:
+        required = self.CHARGE_MAX if grounded else 2
+        if self.slice_charge < required:
             self.deny_timer = 20
             return
         self.slice_charge = 0
         if grounded:
+            def release_wave(owner):
+                owner.effects.append(SliceGroundWave(owner))
+
             self.start_attack(
                 Attack(
                     self,
-                    width=112,
-                    height=245,
-                    offset=(0, -130),
-                    startup=9,
-                    active=6,
-                    recovery=24,
-                    damage=18,
-                    knockbackx=11,
-                    knockbacky=44,
-                    angle=90,
-                    stun=24,
+                    1, 1, (0, 0),
+                    startup=5, active=0, recovery=22,
+                    damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0,
+                    on_fire=release_wave,
                 )
             )
         else:
@@ -8627,6 +8840,7 @@ class GodhunterTeleportDive(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "steer", 38
+        self.steer_age = 0
         self.hitbox = self.add_hitbox(
             Hitbox(
                 owner, 64, 92, (0, 35), damage=10, kbx=10, kby=17, angle=-88, stun=20
@@ -8642,7 +8856,10 @@ class GodhunterTeleportDive(Move):
         if self.state == "steer":
             o.NoGravTimer = 2
             o.y_velocity = 0
-            o.x_velocity = -7 if o.held("left") else 7 if o.held("right") else 0
+            o.x_velocity = -10 if o.held("left") else 10 if o.held("right") else 0
+            self.steer_age += 1
+            if self.steer_age > 1 and o.pressed("heavy"):
+                self.timer = 0
             self.timer -= 1
             if self.timer <= 0:
                 self.state, self.timer = "dive", 90
@@ -8677,7 +8894,7 @@ class GodhunterSideCharge(Move):
         self.timer = 0
         self.distance = 0
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 78, 42, (38, 0), damage=9, kbx=14, kby=5, angle=12, stun=18)
+            Hitbox(owner, 78, 42, (38, 0), damage=9, kbx=17, kby=6, angle=12, stun=18)
         )
         self.hitbox.set_active(True)
         owner.x_velocity = 0
@@ -8709,16 +8926,24 @@ class GodhunterDownHeavy(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.state, self.timer = "rise", 12
+        self.state, self.timer = "windup", 6
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 116, 48, (0, 20), damage=11, kbx=15, kby=8, angle=8, stun=20)
         )
-        owner.y_velocity = -15
-        owner.NoGravTimer = 14
+        owner.x_velocity = owner.y_velocity = 0
+        owner.NoGravTimer = 2
 
     def update(self, targets):
         o = self.owner
-        if self.state == "rise":
+        if self.state == "windup":
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "rise", 12
+                o.y_velocity = -15
+                o.NoGravTimer = 2
+        elif self.state == "rise":
             o.y_velocity = -15
             o.NoGravTimer = 2
             self.timer -= 1
