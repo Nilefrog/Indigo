@@ -3352,6 +3352,7 @@ class CaptnRex(Player):
 
     def reset_state(self):
         super().reset_state()
+        self.ship_cooldown = 0
         self.barrel.drop()
 
     def cleanup(self):
@@ -8417,7 +8418,9 @@ class SliceGroundWave:
         if self.done:
             return
         next_x = self.x + self.SPEED * self.facing
-        next_floor = floor_below(next_x, self.floor_y + 4, limit=90)
+        next_floor = floor_below(
+            next_x, self.floor_y - level.tile_size * 2, limit=level.tile_size * 5
+        )
         # A missing floor means the wave reached a ledge. A wall also stops it.
         if next_floor is None or level.is_solid(next_x, next_floor - 24):
             self.delete()
@@ -9734,9 +9737,10 @@ class ClausSleighProjectile:
         self.vy = min(self.vy + 0.12, 5)
         self.life -= 1
         self.box.go_to(self.x, self.y)
-        self.hitbox.place(self.x, self.y, 1)
-        hit = self.hitbox.check(targets, 1)
-        blocked = tilemap.is_solid(self.x + math.copysign(34, self.vx), self.y)
+        direction = 1 if self.vx >= 0 else -1
+        self.hitbox.place(self.x, self.y, direction)
+        hit = self.hitbox.check(targets, direction)
+        blocked = tilemap.is_solid(self.x + 34 * direction, self.y)
         if hit or blocked or self.life <= 0:
             self.delete()
 
@@ -10024,8 +10028,14 @@ class MrClaus(Player):
                 proj.delete()
                 projectiles.remove(proj)
 
+    def stop_sleigh_projectiles(self):
+        for proj in projectiles[:]:
+            if isinstance(proj, ClausSleighProjectile) and proj.owner is self:
+                proj.delete()
+
     def reset_state(self):
         self.stop_storm()
+        self.stop_sleigh_projectiles()
         if self.captive is not None and isinstance(
             self.captive.current_attack, ClausSackCapture
         ):
@@ -10044,6 +10054,7 @@ class MrClaus(Player):
 
     def cleanup(self):
         self.stop_storm()
+        self.stop_sleigh_projectiles()
         if self.captive is not None and isinstance(
             self.captive.current_attack, ClausSackCapture
         ):
