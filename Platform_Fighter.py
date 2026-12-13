@@ -2343,6 +2343,19 @@ class CleaningLady(Player):
             0  # flashes the bar when you try to empty a bag that isn't full
         )
         self.hud_tick = 0
+        self.used_up_special = False
+
+    def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
+        super().handle_movement(currentLevel)
+        grounded = self.coyote_time == COYOTE_TIME
+        if grounded and not was_grounded:
+            self.used_up_special = False
+
+    def reset_state(self):
+        super().reset_state()
+        self.trash = 0
+        self.used_up_special = False
 
     # ---------------- passive: the trash bag ----------------
 
@@ -2507,7 +2520,10 @@ class CleaningLady(Player):
 
     def pole_grapple(
         self,
-    ):  # up + heavy: throw a pole upward, get pulled to whoever it hits
+    ):  # up + heavy: once per time between touching the floor
+        if self.used_up_special:
+            return
+        self.used_up_special = True
         self.start_attack(PoleGrapple(self))
 
     def trash_bag(
@@ -8414,18 +8430,20 @@ class SliceGroundWave:
         )
         self.hitbox.set_active(False)
 
-    def update(self, targets):
+    def update(self, targets, tilemap):
         if self.done:
             return
         next_x = self.x + self.SPEED * self.facing
         next_floor = floor_below(
-            next_x, self.floor_y - level.tile_size * 2, limit=level.tile_size * 5
+            next_x,
+            self.floor_y - tilemap.tile_size * 2,
+            limit=tilemap.tile_size * 5,
         )
         # A missing floor means the wave reached a ledge. A wall also stops it.
-        if next_floor is None or level.is_solid(next_x, next_floor - 24):
+        if next_floor is None or tilemap.is_solid(next_x, next_floor - 24):
             self.delete()
             return
-        if abs(next_floor - self.floor_y) > level.tile_size:
+        if abs(next_floor - self.floor_y) > tilemap.tile_size:
             self.delete()
             return
         self.x, self.floor_y = next_x, next_floor
@@ -8449,6 +8467,8 @@ class SliceGroundWave:
         if self.done:
             return
         self.done = True
+        if self in projectiles:
+            projectiles.remove(self)
         if self.visual is not None:
             self.visual.delete()
             self.visual = None
@@ -8559,6 +8579,7 @@ class Slice(Player):
         ready = self.slice_charge >= (self.CHARGE_MAX if grounded else 2)
         shape = 0 if grounded else self.BAR_SIZE / 2
         for i, segment in enumerate(self.meter_segments):
+            segment.visible = grounded or i < 2
             segment.radius = shape
             if self.deny_timer > 0:
                 segment.colour = (235, 65, 65)
@@ -8633,7 +8654,9 @@ class Slice(Player):
         self.slice_charge = 0
         if grounded:
             def release_wave(owner):
-                owner.effects.append(SliceGroundWave(owner))
+                wave = SliceGroundWave(owner)
+                if not wave.done:
+                    projectiles.append(wave)
 
             self.start_attack(
                 Attack(
@@ -9285,17 +9308,13 @@ def claus_colour(owner):
 
 
 class ClausSnowSpike:
-    """Small snow spikes fall onto airborne foes and rise beneath grounded foes."""
+    """A snow projectile that falls vertically from a random point above the stage."""
 
-    def __init__(self, owner, target, colour):
-        self.owner, self.target, self.colour = owner, target, colour
-        self.grounded = target.coyote_time == COYOTE_TIME
-        self.target_offset = sim_rng.randint(-18, 18)
-        self.x = target.x + self.target_offset
-        self.y = (
-            target.y + 38 if self.grounded else Stage.camera.y - Screen.height / 2 - 24
-        )
-        self.timer = 90
+    def __init__(self, owner, x, y, colour, speed):
+        self.owner, self.colour = owner, colour
+        self.x, self.y = x, y
+        self.speed = speed
+        self.timer = 120
         self.hitbox = Hitbox(
             owner,
             22,
@@ -9312,9 +9331,7 @@ class ClausSnowSpike:
         self.hitbox.projectile = self
 
     def update(self, targets, tilemap):
-        if self.target in players:
-            self.x = self.target.x + self.target_offset
-        self.y += -9 if self.grounded else 9
+        self.y += self.speed
         self.hitbox.place(self.x, self.y, 1)
         if self.hitbox.check(targets, 1):
             Particles.burst(
@@ -9328,23 +9345,19 @@ class ClausSnowSpike:
                 gravity=0.1,
             )
             self.delete()
-            if self in projectiles:
-                projectiles.remove(self)
             return
         self.timer -= 1
-        if self.timer <= 0:
+        if self.timer <= 0 or self.y > Stage.camera.y + Screen.height / 2 + 50:
             self.delete()
-            if self in projectiles:
-                projectiles.remove(self)
 
     def reflect(self, parrier):
         self.owner = parrier
         self.hitbox.owner = parrier
-        self.target = None
-        self.grounded = not self.grounded
 
     def delete(self):
         self.hitbox.delete()
+        if self in projectiles:
+            projectiles.remove(self)
 
 
 class ClausSleighDrop:
@@ -9905,7 +9918,9 @@ class MrClaus(Player):
 
     SNOW_CHARGE_MAX = 10
     STORM_DURATION = 360
-    STORM_INTERVAL = 17
+    STORM_WAVES = 5
+    SNOW_PROJECTILES_PER_WAVE = 8
+    STORM_INTERVAL = STORM_DURATION // STORM_WAVES
 
     def __init__(
         self,
@@ -9925,6 +9940,7 @@ class MrClaus(Player):
         )
         self.snow_charge = 0
         self.storm_timer = self.storm_spawn_timer = 0
+        self.storm_waves_remaining = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
         self.used_sleigh = False
         self.present = None
@@ -9962,6 +9978,7 @@ class MrClaus(Player):
             self.snow_charge = 0
             self.storm_timer = self.STORM_DURATION
             self.storm_spawn_timer = 1
+            self.storm_waves_remaining = self.STORM_WAVES
             Particles.burst(
                 self.x,
                 self.y,
@@ -9994,15 +10011,23 @@ class MrClaus(Player):
             self.storm_timer -= 1
             self.storm_spawn_timer -= 1
             targets = others(self)
-            if self.storm_spawn_timer <= 0 and targets:
-                target = sim_rng.choice(targets)
-                projectiles.append(ClausSnowSpike(self, target, claus_colour(self)))
+            if self.storm_spawn_timer <= 0 and self.storm_waves_remaining > 0:
+                top = Stage.camera.y - Screen.height / 2 - 24
+                for _ in range(self.SNOW_PROJECTILES_PER_WAVE):
+                    x = Stage.camera.x + sim_rng.randint(
+                        -Screen.width // 2 + 16, Screen.width // 2 - 16
+                    )
+                    y = top - sim_rng.randint(0, 150)
+                    speed = sim_rng.randint(8, 12)
+                    projectiles.append(
+                        ClausSnowSpike(self, x, y, claus_colour(self), speed)
+                    )
+                self.storm_waves_remaining -= 1
                 self.storm_spawn_timer = self.STORM_INTERVAL
                 Particles.burst(
-                    Stage.camera.x
-                    + sim_rng.randint(-Screen.width // 2, Screen.width // 2),
+                    Stage.camera.x,
                     Stage.camera.y - Screen.height / 2 + 8,
-                    count=2,
+                    count=12,
                     colour=claus_colour(self),
                     speed=(1, 3),
                     life=(12, 24),
@@ -10023,6 +10048,7 @@ class MrClaus(Player):
 
     def stop_storm(self):
         self.storm_timer = self.storm_spawn_timer = 0
+        self.storm_waves_remaining = 0
         for proj in projectiles[:]:
             if isinstance(proj, ClausSnowSpike) and proj.owner is self:
                 proj.delete()
