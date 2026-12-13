@@ -2,6 +2,7 @@ from GameSnake import *
 from Controls import *      # per-player key / button layouts + saved settings
 from Menus import *         # main menu, settings, character select, pause
 import math, random, time, zlib, os, asyncio
+import pygame
 import Network                # online play: lobby server + client
 from OnlineMenus import online_menu
 from Remote import Remote     # phones used as controllers over the local Wi-Fi
@@ -7033,9 +7034,51 @@ class NetInput:
     def pressed(self, action):
         return bool(self.p >> ACTIONS.index(action) & 1)
 
+# Keyboard events can arrive while wait_for_bundle() is waiting for the other players.
+# Screen._read_events() normally stores KEYDOWN events for one frame, but the next
+# Screen.update() clears that set before sample_local_input() can see it. Keep those
+# events separately so short taps are not lost during online play.
+_online_pending_pressed = 0
+_online_pending_escape = False
+
+
+def _read_online_wait_events():
+    """Read window events while waiting, preserving keyboard presses for the next input frame."""
+    global _online_pending_pressed, _online_pending_escape
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            Screen.running = False
+
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                _online_pending_escape = True
+
+            # Convert this physical key press to the local player's configured action.
+            # Ignore key-repeat events: holding a key must not create repeated presses.
+            if not getattr(event, "repeat", False):
+                for bit, action in enumerate(ACTIONS):
+                    key = settings.keyboard[0].get(action)
+                    if not key:
+                        continue
+                    try:
+                        key_code = pygame.key.key_code(key.lower().replace(" arrow", ""))
+                    except ValueError:
+                        continue
+                    if event.key == key_code:
+                        _online_pending_pressed |= 1 << bit
+
+        Keyboard._handle(event)
+        Mouse._handle(event)
+
+
 def sample_local_input():
     """This computer's buttons right now. Online you always use your Player 1 keyboard layout + your first controller."""
-    held = pressed = 0
+    global _online_pending_pressed
+
+    held = 0
+    pressed = _online_pending_pressed
+    _online_pending_pressed = 0
     keys, layout = settings.keyboard[0], settings.pad[0]
     pad = 0 if Gamepad.count > 0 else None
     for bit, action in enumerate(ACTIONS):
@@ -7078,7 +7121,7 @@ def wait_for_bundle(client, frame, waiting):
         waited = time.time() - started
         if waited > Network.WAIT_TIMEOUT:
             return None
-        Screen._read_events()                   # keep the window alive (and keep any button presses) without advancing the game
+        _read_online_wait_events()               # keep the window alive and preserve key presses for the next input frame
         if waited > 0.3:
             waiting.show()
             Screen._show_frame(False)
@@ -7088,6 +7131,10 @@ def wait_for_bundle(client, frame, waiting):
 
 async def run_online_match(client, delay, names):
     """Plays one online match. Returns (outcome, MatchResult or None). Outcome: done / left / lost / desync / quit."""
+    global _online_pending_pressed, _online_pending_escape
+
+    _online_pending_pressed = 0
+    _online_pending_escape = False
     frame = 0
     ms.State.frame = 0
     client.clear_match_state()
@@ -7103,7 +7150,9 @@ async def run_online_match(client, delay, names):
             held, pressed = sample_local_input()
             client.send_input(frame + delay, held, pressed)
 
-            if Keyboard.pressed("escape") or Gamepad.pressed(0, "start"):     # no pausing online, so Esc twice leaves instead
+            escape_pressed = Keyboard.pressed("escape") or _online_pending_escape
+            _online_pending_escape = False
+            if escape_pressed or Gamepad.pressed(0, "start"):                  # no pausing online, so Esc twice leaves instead
                 if leave_armed:
                     client.send({"t": "leave_match"})
                     return "left", None
