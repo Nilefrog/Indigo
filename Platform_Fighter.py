@@ -5588,7 +5588,7 @@ class SpikeTentacle(Move):
             self.anchor = floor if floor is not None else owner.y + 13
             self.hitbox = self.add_hitbox(
                 Hitbox(
-                    owner, 22, 20, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20
+                    owner, 32, 24, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20
                 )
             )
         else:
@@ -5596,7 +5596,7 @@ class SpikeTentacle(Move):
             self.anchor = owner.y - 55
             self.hitbox = self.add_hitbox(
                 Hitbox(
-                    owner, 20, 20, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18
+                    owner, 30, 24, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18
                 )
             )
         self.total_frames = self.startup + self.active + self.recovery
@@ -5615,7 +5615,7 @@ class SpikeTentacle(Move):
                 gravity=0.05,
             )
         if 0 <= age < self.active:
-            height = min(100, 30 + 18 * age)  # it grows out
+            height = min(220, 36 + 30 * age)  # much taller tentacle reach
             self.hitbox.set_active(True)
             self.hitbox.zone.height = height
             self.hitbox.zone.x = self.x
@@ -5733,7 +5733,7 @@ class TentacleBall:
             fixed=False,
         )
         self.body = Hitbox(
-            owner, 18, 18, (0, 0), damage=3, kbx=5, kby=4, angle=25, stun=8
+            owner, 18, 18, (0, 0), damage=3, kbx=8, kby=7, angle=25, stun=8
         )
         self.body.projectile = (
             _NoReflect()
@@ -5742,10 +5742,10 @@ class TentacleBall:
         shared = set()  # one victim, one tentacle hit
         self.arms = []  # (hitbox, direction x, direction y, facing used for knockback)
         for (dx, dy), face, angle, kbx, kby in [
-            ((1, 0), 1, 25, 9, 7),
-            ((-1, 0), -1, 25, 9, 7),
-            ((0, -1), 1, 90, 3, 11),
-            ((0, 1), 1, -80, 3, 10),
+            ((1, 0), 1, 25, 13, 9),
+            ((-1, 0), -1, 25, 13, 9),
+            ((0, -1), 1, 90, 4, 14),
+            ((0, 1), 1, -80, 4, 13),
         ]:
             hb = Hitbox(
                 owner,
@@ -6739,7 +6739,8 @@ class Sion(Player):
     def pain_trade(
         self,
     ):  # neutral + heavy: pick a number, press heavy again to lock it in
-        self.clear_pain_bond()
+        if isinstance(self, Sion):
+            self.clear_pain_bond()
         self.start_attack(PainTrade(self))
 
     def bat_teleport(
@@ -9286,7 +9287,8 @@ class ClausSnowSpike:
     def __init__(self, owner, target, colour):
         self.owner, self.target, self.colour = owner, target, colour
         self.grounded = target.coyote_time == COYOTE_TIME
-        self.x = target.x + sim_rng.randint(-18, 18)
+        self.target_offset = sim_rng.randint(-18, 18)
+        self.x = target.x + self.target_offset
         self.y = (
             target.y + 38 if self.grounded else Stage.camera.y - Screen.height / 2 - 24
         )
@@ -9298,8 +9300,8 @@ class ClausSnowSpike:
             (0, 0),
             damage=3,
             kbx=4,
-            kby=7,
-            angle=90 if self.grounded else -90,
+            kby=9,
+            angle=-90,
             stun=11,
             colour=colour,
         )
@@ -9307,8 +9309,8 @@ class ClausSnowSpike:
         self.hitbox.projectile = self
 
     def update(self, targets, tilemap):
-        if self.grounded and self.target in players:
-            self.x = self.target.x
+        if self.target in players:
+            self.x = self.target.x + self.target_offset
         self.y += -9 if self.grounded else 9
         self.hitbox.place(self.x, self.y, 1)
         if self.hitbox.check(targets, 1):
@@ -9702,6 +9704,58 @@ class ClausHatCombo(Move):
             self.end(recovery=8)
 
 
+class ClausSleighProjectile:
+    """A launched sleigh that flies forward and can hit an opponent once."""
+
+    def __init__(self, owner, x, y, direction, colour):
+        self.owner = owner
+        self.x, self.y = x, y
+        self.vx = 18 * direction
+        self.vy = -3
+        self.life = 48
+        self.done = False
+        self.box = Box(
+            68, 26, (135, 95, 55), x, y,
+            border=3, border_colour=colour, radius=7, fixed=False
+        )
+        self.hitbox = Hitbox(
+            owner, 72, 34, (0, 0), damage=9, kbx=15, kby=8,
+            angle=18, stun=18, colour=colour
+        )
+        self.hitbox.projectile = self
+        self.hitbox.set_active(True)
+        projectiles.append(self)
+
+    def update(self, targets, tilemap):
+        if self.done:
+            return
+        self.x += self.vx
+        self.y += self.vy
+        self.vy = min(self.vy + 0.12, 5)
+        self.life -= 1
+        self.box.go_to(self.x, self.y)
+        self.hitbox.place(self.x, self.y, 1)
+        hit = self.hitbox.check(targets, 1)
+        blocked = tilemap.is_solid(self.x + math.copysign(34, self.vx), self.y)
+        if hit or blocked or self.life <= 0:
+            self.delete()
+
+    def reflect(self, parrier):
+        self.owner = parrier
+        self.hitbox.owner = parrier
+        self.hitbox.already_hit = {parrier}
+        self.vx = -self.vx
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        self.hitbox.delete()
+        self.box.delete()
+        if self in projectiles:
+            projectiles.remove(self)
+
+
 class ClausSleighRide(Move):
     """Short steerable flight in the sleigh. Recharges when Claus lands."""
 
@@ -9715,6 +9769,26 @@ class ClausSleighRide(Move):
 
     def update(self, targets):
         o = self.owner
+        if o.pressed("jump"):
+            direction = -1 if o.held("left") else 1 if o.held("right") else self.facing
+            ClausSleighProjectile(
+                o, o.x + 24 * direction, o.y + 4, direction, claus_colour(o)
+            )
+            o.x_velocity = 2 * direction
+            o.y_velocity = -4
+            o.NoGravTimer = 0
+            self.end(recovery=10)
+            return
+
+        # A captive can be thrown out of the sleigh; doing so ends the ride immediately.
+        if o.captive is not None and o.pressed("heavy") and (
+            o.held("left") or o.held("right")
+        ):
+            o.throw_captive()
+            o.NoGravTimer = 12
+            self.end(recovery=12)
+            return
+
         old_x, old_y = o.x, o.y
         dx = int(o.held("right")) - int(o.held("left"))
         dy = int(o.held("down")) - int(o.held("up"))
@@ -10058,7 +10132,7 @@ class MrClaus(Player):
             )
 
         self.start_attack(
-            Attack(self, 60, 42, (32, 0), 3, 4, 8, 5, 8, 6, 18, 11, on_fire=fire)
+            Attack(self, 60, 42, (32, 0), 3, 4, 8, 5, 12, 6, 12, 11, on_fire=fire)
         )
 
     def down_light(self):
@@ -10075,13 +10149,25 @@ class MrClaus(Player):
         self.used_sleigh = True
         self.start_attack(ClausSleighRide(self, claus_colour(self)))
 
+    def throw_captive(self):
+        if self.captive is None:
+            return False
+        capture = self.captive.current_attack
+        if not isinstance(capture, ClausSackCapture):
+            self.captive = None
+            return False
+        capture.release(True)
+        if self.coyote_time != COYOTE_TIME:
+            self.x_velocity = self.y_velocity = 0
+            self.NoGravTimer = 12
+            self.actionableTimer = max(self.actionableTimer, 12)
+            self.actionable = False
+        return True
+
     def side_heavy(self):
         if self.captive is not None:
-            capture = self.captive.current_attack
-            if isinstance(capture, ClausSackCapture):
-                capture.release(True)
-                return
-            self.captive = None
+            self.throw_captive()
+            return
         self.start_attack(ClausSackGrab(self, claus_colour(self)))
 
     def down_heavy(self):
