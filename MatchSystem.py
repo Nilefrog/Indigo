@@ -13,21 +13,26 @@ Platform_Fighter.py imports this as `ms`. It uses GameSnake only (no Menus / Con
   results_screen() -> the match end screen with the stats table
   KillFeed / Banner / MatchClock -> small in-match UI helpers
 """
-import os
+
 import json
+import os
 import textwrap
+
 import pygame
+
 import GameSnake
 from GameSnake import *
 
 FPS = 60
-CREDIT_FRAMES = 300         # a self destruct only counts as a KO if someone hit you in the last 5 seconds
+CREDIT_FRAMES = (
+    300  # a self destruct only counts as a KO if someone hit you in the last 5 seconds
+)
 SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "records.json")
 GOLD = (255, 205, 50)
 
 
 class State:
-    frame = 0               # match frame counter (run_match bumps it every frame the game actually advances)
+    frame = 0  # match frame counter (run_match bumps it every frame the game actually advances)
 
 
 def fmt_time(frames):
@@ -41,20 +46,48 @@ def fmt_time(frames):
 
 # (attribute, label shown, [(shown value, real value), ...], description)
 RULE_OPTIONS = [
-    ("mode", "Mode", [("Stock", "Stock"), ("Time Attack", "Time Attack")],
-     "Stock: lose all your lives and you're out.  Time Attack: respawn forever, most points when time runs out wins."),
-    ("stocks", "Stocks (Lives)", [(str(n), n) for n in range(1, 11)],
-     "How many lives everyone starts with. (Stock mode only)"),
-    ("minutes", "Time Limit", [("Off", 0), ("1:00", 1), ("2:00", 2), ("3:00", 3), ("5:00", 5), ("8:00", 8)],
-     "When time is up the player with the most stocks (fewest damage on a tie) wins. Time Attack always needs a limit."),
-    ("damage_mult", "Damage Rate", [("50%", 0.5), ("100%", 1.0), ("150%", 1.5), ("200%", 2.0)],
-     "Multiplies all damage dealt. Higher = people fly further, sooner."),
-    ("start_damage", "Starting Damage", [("0%", 0), ("50%", 50), ("100%", 100), ("150%", 150)],
-     "Everyone starts the match with this much damage already on them."),
-    ("shield", "Respawn Shield", [("Off", 0), ("1s", 1), ("2s", 2), ("3s", 3)],
-     "Seconds of invincibility after respawning (you'll blink while it lasts)."),
-    ("sudden_death", "Sudden Death", [("On", True), ("Off", False)],
-     "A tie when the timer ends (or a double KO on the last stock) is settled with one life each at 300% damage."),
+    (
+        "mode",
+        "Mode",
+        [("Stock", "Stock"), ("Time Attack", "Time Attack")],
+        "Stock: lose all your lives and you're out.  Time Attack: respawn forever, most points when time runs out wins.",
+    ),
+    (
+        "stocks",
+        "Stocks (Lives)",
+        [(str(n), n) for n in range(1, 11)],
+        "How many lives everyone starts with. (Stock mode only)",
+    ),
+    (
+        "minutes",
+        "Time Limit",
+        [("Off", 0), ("1:00", 1), ("2:00", 2), ("3:00", 3), ("5:00", 5), ("8:00", 8)],
+        "When time is up the player with the most stocks (fewest damage on a tie) wins. Time Attack always needs a limit.",
+    ),
+    (
+        "damage_mult",
+        "Damage Rate",
+        [("50%", 0.5), ("100%", 1.0), ("150%", 1.5), ("200%", 2.0)],
+        "Multiplies all damage dealt. Higher = people fly further, sooner.",
+    ),
+    (
+        "start_damage",
+        "Starting Damage",
+        [("0%", 0), ("50%", 50), ("100%", 100), ("150%", 150)],
+        "Everyone starts the match with this much damage already on them.",
+    ),
+    (
+        "shield",
+        "Respawn Shield",
+        [("Off", 0), ("1s", 1), ("2s", 2), ("3s", 3)],
+        "Seconds of invincibility after respawning (you'll blink while it lasts).",
+    ),
+    (
+        "sudden_death",
+        "Sudden Death",
+        [("On", True), ("Off", False)],
+        "A tie when the timer ends (or a double KO on the last stock) is settled with one life each at 300% damage.",
+    ),
 ]
 
 
@@ -62,10 +95,10 @@ class Rules:
     def __init__(self):
         self.mode = "Stock"
         self.stocks = 3
-        self.minutes = 0            # 0 = no time limit
+        self.minutes = 0  # 0 = no time limit
         self.damage_mult = 1.0
         self.start_damage = 0
-        self.shield = 2             # seconds
+        self.shield = 2  # seconds
         self.sudden_death = True
 
     @property
@@ -73,10 +106,10 @@ class Rules:
         return self.mode == "Stock"
 
     @property
-    def time_limit_frames(self):    # 0 = no limit
+    def time_limit_frames(self):  # 0 = no limit
         minutes = self.minutes
         if self.mode == "Time Attack" and minutes == 0:
-            minutes = 3             # Time Attack can't run forever
+            minutes = 3  # Time Attack can't run forever
         return minutes * 60 * FPS
 
     @property
@@ -105,37 +138,38 @@ class Rules:
 # STATS
 # ==========================================================
 
+
 class PlayerStats:
     def __init__(self, slot, character, colour, stocks):
         self.slot, self.character, self.colour = slot, character, colour
         self.kills = 0
         self.deaths = 0
-        self.self_destructs = 0         # "SD" - died without anyone recently hitting you
+        self.self_destructs = 0  # "SD" - died without anyone recently hitting you
         self.damage_dealt = 0.0
         self.damage_taken = 0.0
         self.hits = 0
         self.parries = 0
         self.streak = 0
         self.best_streak = 0
-        self.score = 0                  # Time Attack: kills - self destructs
+        self.score = 0  # Time Attack: kills - self destructs
         self.stocks = stocks
-        self.invuln = 0                 # frames of respawn shield left
-        self.out_order = None           # set when eliminated (later = lasted longer)
+        self.invuln = 0  # frames of respawn shield left
+        self.out_order = None  # set when eliminated (later = lasted longer)
         self.final_health = 0
-        self.last_attacker = None       # the PlayerStats of whoever hit this player last...
-        self.last_attacker_frame = -99999   # ...and when
+        self.last_attacker = None  # the PlayerStats of whoever hit this player last...
+        self.last_attacker_frame = -99999  # ...and when
         self.life_start = 0
         self.longest_life = 0
 
 
 class MatchResult:
     def __init__(self, stats, winners, rules, frames, sudden_death):
-        self.stats = stats              # every fighter, best placed first
-        self.winners = winners          # list of slots. One = a winner, several = a draw
+        self.stats = stats  # every fighter, best placed first
+        self.winners = winners  # list of slots. One = a winner, several = a draw
         self.rules = rules
         self.frames = frames
         self.sudden_death = sudden_death
-        self.map_name = ""              # filled in by the game after the match
+        self.map_name = ""  # filled in by the game after the match
 
     @property
     def draw(self):
@@ -180,7 +214,12 @@ def credit_ko(stats, stock_mode, all_stats):
         if first_blood:
             out.append(("FIRST BLOOD!", killer.colour))
         if killer.streak >= 3:
-            out.append((f"P{killer.slot + 1} is on a {killer.streak} KO streak!", killer.colour))
+            out.append(
+                (
+                    f"P{killer.slot + 1} is on a {killer.streak} KO streak!",
+                    killer.colour,
+                )
+            )
     else:
         stats.self_destructs += 1
         stats.score -= 1
@@ -190,6 +229,7 @@ def credit_ko(stats, stock_mode, all_stats):
 
 def rank(stats_list, winners, stock_mode):
     """Best placed first."""
+
     def key(s):
         if s.slot in winners:
             return (0, 0, 0, 0)
@@ -198,25 +238,28 @@ def rank(stats_list, winners, stock_mode):
                 return (1, -s.stocks, s.final_health, -s.kills)
             return (1, -s.score, s.deaths, 0)
         return (2, -s.out_order, -s.score, s.deaths)
+
     return sorted(stats_list, key=key)
 
 
 def leaders(players, stock_mode):
     """The player(s) in front right now (used when the clock runs out)."""
+
     def key(p):
         s = p.stats
         return (s.stocks, -p.health) if stock_mode else (s.score, -s.deaths)
+
     best = max(key(p) for p in players)
     return [p for p in players if key(p) == best]
 
 
 # (key, stat it is won with, what it's for (shown in the settings menu), default name, minimum value to win it)
 AWARD_DEFS = [
-    ("damage",   "damage_dealt",   "Most damage dealt",    "Heavy Hitter",          1),
-    ("parry",    "parries",        "Most parries",         "Parry Master",          1),
-    ("streak",   "best_streak",    "Longest KO streak",    "Streak King",           2),
-    ("fall",     "self_destructs", "Most self-destructs",  "Gravity's Biggest Fan", 1),
-    ("bag",      "damage_taken",   "Most damage taken",    "Punching Bag",          1),
+    ("damage", "damage_dealt", "Most damage dealt", "Heavy Hitter", 1),
+    ("parry", "parries", "Most parries", "Parry Master", 1),
+    ("streak", "best_streak", "Longest KO streak", "Streak King", 2),
+    ("fall", "self_destructs", "Most self-destructs", "Gravity's Biggest Fan", 1),
+    ("bag", "damage_taken", "Most damage taken", "Punching Bag", 1),
 ]
 AWARD_MAX_LEN = 24
 
@@ -236,16 +279,20 @@ def build_awards(stats):
 # RECORDS + CROWN
 # ==========================================================
 
+
 class Records:
     """Lifetime wins and the crown. ONE player wears the crown at a time: whoever won the last match."""
+
     def __init__(self):
         self.crown_slot = None
         self.crown_character = None
         self.wins = [0, 0, 0, 0]
         self.matches = [0, 0, 0, 0]
         self.rules = {}
-        self.map_choice = 0             # last tile picked on the map select screen (len(maps) = Random)
-        self.award_names = {}           # award key -> the name the players typed (missing = default)
+        self.map_choice = (
+            0  # last tile picked on the map select screen (len(maps) = Random)
+        )
+        self.award_names = {}  # award key -> the name the players typed (missing = default)
         self.load()
 
     def load(self):
@@ -258,16 +305,30 @@ class Records:
             self.matches = (list(data.get("matches", [])) + [0] * 4)[:4]
             self.rules = data.get("rules", {})
             self.map_choice = int(data.get("map_choice", 0))
-            self.award_names = {k: v for k, v in data.get("award_names", {}).items() if isinstance(v, str)}
+            self.award_names = {
+                k: v
+                for k, v in data.get("award_names", {}).items()
+                if isinstance(v, str)
+            }
         except Exception:
-            pass                        # no save yet (or a broken one): start fresh
+            pass  # no save yet (or a broken one): start fresh
 
     def save(self):
         try:
             with open(SAVE_FILE, "w") as f:
-                json.dump({"crown_slot": self.crown_slot, "crown_character": self.crown_character,
-                           "wins": self.wins, "matches": self.matches, "rules": self.rules,
-                           "award_names": self.award_names, "map_choice": self.map_choice}, f, indent=2)
+                json.dump(
+                    {
+                        "crown_slot": self.crown_slot,
+                        "crown_character": self.crown_character,
+                        "wins": self.wins,
+                        "matches": self.matches,
+                        "rules": self.rules,
+                        "award_names": self.award_names,
+                        "map_choice": self.map_choice,
+                    },
+                    f,
+                    indent=2,
+                )
         except Exception as error:
             print("Couldn't save records:", error)
 
@@ -294,11 +355,11 @@ class Records:
         return self.award_names.get(key) or default
 
     def set_award_name(self, key, text):
-        text = " ".join(text.split())[:AWARD_MAX_LEN]       # tidy spaces, cap the length
+        text = " ".join(text.split())[:AWARD_MAX_LEN]  # tidy spaces, cap the length
         if text:
             self.award_names[key] = text
         else:
-            self.award_names.pop(key, None)                 # blank = back to the default
+            self.award_names.pop(key, None)  # blank = back to the default
         self.save()
 
     def reset_award_names(self):
@@ -323,6 +384,7 @@ def load_rules():
 class Crown(GameSnake._Drawn):
     """A gold crown. Use it like any sprite:   Crown(x, y, 56)   then .go_to(), .hide(), .delete()
     fixed=True sticks it to the screen (menus), fixed=False puts it in the world (above a player)."""
+
     _LOOKS = ("px",)
 
     def __init__(self, x=None, y=None, px=48, fixed=True):
@@ -333,14 +395,33 @@ class Crown(GameSnake._Drawn):
         w = max(8, int(self.px))
         h = max(6, int(self.px * 0.8))
         image = pygame.Surface((w, h), pygame.SRCALPHA)
-        points = [(0.08, 0.95), (0.02, 0.18), (0.27, 0.52), (0.50, 0.05), (0.73, 0.52), (0.98, 0.18), (0.92, 0.95)]
+        points = [
+            (0.08, 0.95),
+            (0.02, 0.18),
+            (0.27, 0.52),
+            (0.50, 0.05),
+            (0.73, 0.52),
+            (0.98, 0.18),
+            (0.92, 0.95),
+        ]
         shape = [(int(px * (w - 1)), int(py * (h - 1))) for px, py in points]
         pygame.draw.polygon(image, GOLD, shape)
         pygame.draw.polygon(image, (140, 95, 0), shape, max(1, w // 24))
         band = max(1, int(h * 0.18))
-        pygame.draw.rect(image, (200, 150, 20), (int(0.09 * w), int(0.74 * h), int(0.82 * w), band))
-        for px, py, colour in ((0.02, 0.18, (230, 60, 70)), (0.50, 0.05, (90, 200, 255)), (0.98, 0.18, (230, 60, 70))):
-            pygame.draw.circle(image, colour, (int(px * (w - 1)), int(py * (h - 1)) + max(2, w // 18)), max(2, w // 14))
+        pygame.draw.rect(
+            image, (200, 150, 20), (int(0.09 * w), int(0.74 * h), int(0.82 * w), band)
+        )
+        for px, py, colour in (
+            (0.02, 0.18, (230, 60, 70)),
+            (0.50, 0.05, (90, 200, 255)),
+            (0.98, 0.18, (230, 60, 70)),
+        ):
+            pygame.draw.circle(
+                image,
+                colour,
+                (int(px * (w - 1)), int(py * (h - 1)) + max(2, w // 18)),
+                max(2, w // 14),
+            )
         return [("crown", image)]
 
 
@@ -348,15 +429,29 @@ class Crown(GameSnake._Drawn):
 # INPUT + SCREEN HELPERS
 # ==========================================================
 
+
 def read_nav():
     """Menu input from the keyboard AND every controller."""
     nav = dict.fromkeys(("up", "down", "left", "right", "ok", "back"), False)
-    keys = (("up", ("up", "w")), ("down", ("down", "s")), ("left", ("left", "a")), ("right", ("right", "d")),
-            ("ok", ("return", "space")), ("back", ("escape", "backspace")))
+    keys = (
+        ("up", ("up", "w")),
+        ("down", ("down", "s")),
+        ("left", ("left", "a")),
+        ("right", ("right", "d")),
+        ("ok", ("return", "space")),
+        ("back", ("escape", "backspace")),
+    )
     for name, options in keys:
         if any(Keyboard.pressed(k) for k in options):
             nav[name] = True
-    pads = (("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"), ("ok", "a"), ("back", "b"))
+    pads = (
+        ("up", "up"),
+        ("down", "down"),
+        ("left", "left"),
+        ("right", "right"),
+        ("ok", "a"),
+        ("back", "b"),
+    )
     for slot in range(Gamepad.count):
         for name, button in pads:
             if Gamepad.pressed(slot, button):
@@ -366,10 +461,13 @@ def read_nav():
 
 class _Layer:
     """Keeps track of every sprite a screen makes, so they can all be deleted in one go."""
+
     def __init__(self):
         self.items = []
 
-    def text(self, s, x, y, size=32, colour="white", anchor="center", outline=2, bold=False):
+    def text(
+        self, s, x, y, size=32, colour="white", anchor="center", outline=2, bold=False
+    ):
         t = Text(s, x, y, size, colour, bold=bold, outline=outline)
         if anchor == "left":
             t.x = x + t.width / 2
@@ -378,8 +476,20 @@ class _Layer:
         self.items.append(t)
         return t
 
-    def box(self, w, h, colour, x, y, alpha=255, border=0, border_colour="white", radius=0):
-        b = Box(w, h, colour, x, y, alpha=alpha, border=border, border_colour=border_colour, radius=radius)
+    def box(
+        self, w, h, colour, x, y, alpha=255, border=0, border_colour="white", radius=0
+    ):
+        b = Box(
+            w,
+            h,
+            colour,
+            x,
+            y,
+            alpha=alpha,
+            border=border,
+            border_colour=border_colour,
+            radius=radius,
+        )
         self.items.append(b)
         return b
 
@@ -403,13 +513,14 @@ MENU_DARK = (16, 16, 26)
 # RULES MENU
 # ==========================================================
 
+
 async def rules_menu(rules, entries, colours, map_name=""):
     """Returns True to start the match, False to go back to character select."""
     layer = _Layer()
     old_background = Screen.background
     Screen.background = MENU_DARK
     W, H = Screen.width, Screen.height
-    await Screen.update()                     # lets the button that opened this screen pass
+    await Screen.update()  # lets the button that opened this screen pass
 
     layer.text("MATCH RULES", W / 2, 62, 72, GOLD, outline=4)
     if map_name:
@@ -425,7 +536,17 @@ async def rules_menu(rules, entries, colours, map_name=""):
         if records.crown_slot == slot:
             layer.add(Crown(x, 128, 36))
 
-    layer.box(900, 410, (30, 30, 48), W / 2, 402, alpha=220, border=3, border_colour=(90, 90, 130), radius=14)
+    layer.box(
+        900,
+        410,
+        (30, 30, 48),
+        W / 2,
+        402,
+        alpha=220,
+        border=3,
+        border_colour=(90, 90, 130),
+        radius=14,
+    )
 
     row_labels, row_values = [], []
     top = 255
@@ -435,12 +556,21 @@ async def rules_menu(rules, entries, colours, map_name=""):
         row_values.append(layer.text("", W / 2 + 400, y, 32, "white", anchor="right"))
     start_y = top + len(RULE_OPTIONS) * 42 + 18
     start_text = layer.text("START MATCH", W / 2, start_y, 44, "white", outline=3)
-    cursor = layer.add(Box(880, 38, GOLD, W / 2, top, alpha=60, border=2, border_colour=GOLD, radius=8))
+    cursor = layer.add(
+        Box(880, 38, GOLD, W / 2, top, alpha=60, border=2, border_colour=GOLD, radius=8)
+    )
     description = layer.text("", W / 2, H - 70, 24, (200, 200, 220), outline=1)
-    hint = layer.text("Up / Down: choose     Left / Right: change     Enter / A: select     Esc / B: back", W / 2, H - 28, 20, (140, 140, 170), outline=1)
+    hint = layer.text(
+        "Up / Down: choose     Left / Right: change     Enter / A: select     Esc / B: back",
+        W / 2,
+        H - 28,
+        20,
+        (140, 140, 170),
+        outline=1,
+    )
 
     index = 0
-    count = len(RULE_OPTIONS) + 1       # + the start button
+    count = len(RULE_OPTIONS) + 1  # + the start button
     result = None
 
     def current(attr):
@@ -502,16 +632,24 @@ async def rules_menu(rules, entries, colours, map_name=""):
 # IN MATCH UI
 # ==========================================================
 
+
 async def countdown(update=None, each=48):
     """3 - 2 - 1 - FIGHT! Nobody can move until it's over."""
     W, H = Screen.width, Screen.height
     t = Text("", W / 2, H / 2 - 60, 160, "white", outline=6)
-    for label, colour in (("3", "white"), ("2", "white"), ("1", "white"), ("FIGHT!", GOLD)):
+    for label, colour in (
+        ("3", "white"),
+        ("2", "white"),
+        ("1", "white"),
+        ("FIGHT!", GOLD),
+    ):
         t.text, t.colour = label, colour
         for f in range(each):
             if not Screen.running:
                 break
-            t.font_size = 120 + int(80 * (1 - f / each) ** 2)       # pops in big, settles down
+            t.font_size = 120 + int(
+                80 * (1 - f / each) ** 2
+            )  # pops in big, settles down
             if update:
                 update()
             await Screen.update()
@@ -520,8 +658,11 @@ async def countdown(update=None, each=48):
 
 class Banner:
     """Big message in the middle of the screen for a short time."""
+
     def __init__(self):
-        self.text = Text("", Screen.width / 2, Screen.height / 2 - 120, 84, "white", outline=5)
+        self.text = Text(
+            "", Screen.width / 2, Screen.height / 2 - 120, 84, "white", outline=5
+        )
         self.text.hide()
         self.left = 0
 
@@ -543,11 +684,12 @@ class Banner:
 
 class KillFeed:
     """The little list in the top left: who KO'd who."""
+
     MAX = 5
     LIFE = 260
 
     def __init__(self):
-        self.lines = []                 # [Text, age]
+        self.lines = []  # [Text, age]
 
     def add(self, message, colour):
         t = Text(message, 0, 0, 26, colour, outline=3)
@@ -585,8 +727,12 @@ class MatchClock:
             self.text.text, self.text.colour = "SUDDEN DEATH", (255, 70, 70)
         elif limit:
             left = max(0, limit - frame)
-            self.text.text = fmt_time(left + FPS - 1)       # rounds up, so 0:00 only shows when it's really over
-            self.text.colour = (255, 70, 70) if left < 10 * FPS and (left // 15) % 2 == 0 else "white"
+            self.text.text = fmt_time(
+                left + FPS - 1
+            )  # rounds up, so 0:00 only shows when it's really over
+            self.text.colour = (
+                (255, 70, 70) if left < 10 * FPS and (left // 15) % 2 == 0 else "white"
+            )
         else:
             self.text.text, self.text.colour = fmt_time(frame), (190, 190, 210)
 
@@ -598,9 +744,15 @@ class MatchClock:
 # RESULTS SCREEN
 # ==========================================================
 
-RESULT_ACTIONS = (("Rematch", "rematch"), ("Change Map", "map"), ("Change Rules", "rules"), ("Character Select", "select"), ("Main Menu", "menu"))
+RESULT_ACTIONS = (
+    ("Rematch", "rematch"),
+    ("Change Map", "map"),
+    ("Change Rules", "rules"),
+    ("Character Select", "select"),
+    ("Main Menu", "menu"),
+)
 
-COLUMNS = (   # (heading, x, value)
+COLUMNS = (  # (heading, x, value)
     ("KILLS", 560, lambda s: s.kills),
     ("DEATHS", 650, lambda s: s.deaths),
     ("SDs", 735, lambda s: s.self_destructs),
@@ -626,13 +778,21 @@ async def results_screen(result, colours):
     else:
         winner = next(s for s in result.stats if s.slot == result.winners[0])
         layer.add(Crown(W / 2, 30, 64))
-        layer.text(f"PLAYER {winner.slot + 1} WINS!", W / 2, 92, 80, winner.colour, outline=5)
-    sub = result.rules.summary() + (f"  -  {result.map_name}" if result.map_name else "") + f"  -  {fmt_time(result.frames)}"
+        layer.text(
+            f"PLAYER {winner.slot + 1} WINS!", W / 2, 92, 80, winner.colour, outline=5
+        )
+    sub = (
+        result.rules.summary()
+        + (f"  -  {result.map_name}" if result.map_name else "")
+        + f"  -  {fmt_time(result.frames)}"
+    )
     if result.sudden_death:
         sub += "  -  went to SUDDEN DEATH"
     layer.text(sub, W / 2, 142, 24, (200, 200, 220), outline=1)
-    wins = "     ".join(f"P{s.slot + 1}: {records.wins[s.slot]} {'win' if records.wins[s.slot] == 1 else 'wins'}"
-                        for s in sorted(result.stats, key=lambda s: s.slot))
+    wins = "     ".join(
+        f"P{s.slot + 1}: {records.wins[s.slot]} {'win' if records.wins[s.slot] == 1 else 'wins'}"
+        for s in sorted(result.stats, key=lambda s: s.slot)
+    )
     layer.text("Lifetime  -  " + wins, W / 2, 172, 22, (140, 140, 170), outline=1)
 
     # ---- table ----
@@ -645,8 +805,17 @@ async def results_screen(result, colours):
     for i, s in enumerate(result.stats):
         y = head_y + 48 + i * row_h
         won = s.slot in result.winners and not result.draw
-        layer.box(1200, row_h - 8, (34, 34, 54), W / 2, y, alpha=230,
-                  border=3 if won else 1, border_colour=GOLD if won else (70, 70, 100), radius=10)
+        layer.box(
+            1200,
+            row_h - 8,
+            (34, 34, 54),
+            W / 2,
+            y,
+            alpha=230,
+            border=3 if won else 1,
+            border_colour=GOLD if won else (70, 70, 100),
+            radius=10,
+        )
         layer.text(f"#{i + 1}  P{s.slot + 1}", 150, y, 36, colours[s.slot], outline=3)
         layer.text(s.character, 350, y, 28, "white", outline=2)
         for _, x, value in COLUMNS:
@@ -661,9 +830,13 @@ async def results_screen(result, colours):
         layer.text("MATCH AWARDS", W / 2, ay - 12, 24, GOLD, outline=2)
         for i, (label, s, value) in enumerate(awards):
             x = W * (i + 0.5) / len(awards)
-            size = 26 if len(label) <= 18 else max(16, int(26 * 18 / len(label)))      # long names shrink to fit
+            size = (
+                26 if len(label) <= 18 else max(16, int(26 * 18 / len(label)))
+            )  # long names shrink to fit
             layer.text(label, x, ay + 24, size, "white", outline=2)
-            layer.text(f"P{s.slot + 1}  ({value})", x, ay + 54, 28, colours[s.slot], outline=2)
+            layer.text(
+                f"P{s.slot + 1}  ({value})", x, ay + 54, 28, colours[s.slot], outline=2
+            )
 
     # ---- buttons ----
     by = H - 38
@@ -671,7 +844,19 @@ async def results_screen(result, colours):
     buttons = []
     for i, (label, _) in enumerate(RESULT_ACTIONS):
         buttons.append(layer.text(label, W * (i + 0.5) / n, by, 30, "white", outline=3))
-    cursor = layer.add(Box(236, 46, GOLD, buttons[0].x, by, alpha=70, border=2, border_colour=GOLD, radius=10))
+    cursor = layer.add(
+        Box(
+            236,
+            46,
+            GOLD,
+            buttons[0].x,
+            by,
+            alpha=70,
+            border=2,
+            border_colour=GOLD,
+            radius=10,
+        )
+    )
     # (the cursor box is made after the text, so push it behind by redrawing text colours instead of relying on order)
     choice = 0
     action = None
@@ -699,12 +884,18 @@ async def results_screen(result, colours):
 # MAP SELECT
 # ==========================================================
 
-_MAP_COLOURS = {"x": (26, 28, 48), "0": (160, 172, 215), "#": (120, 120, 150), "Z": (110, 35, 45), "Q": (110, 35, 45),
-                "b": (210, 130, 60)}
+_MAP_COLOURS = {
+    "x": (26, 28, 48),
+    "0": (160, 172, 215),
+    "#": (120, 120, 150),
+    "Z": (110, 35, 45),
+    "Q": (110, 35, 45),
+    "b": (210, 130, 60),
+}
 
 
 def _layout_rows(layout):
-    rows = textwrap.dedent(layout).split("\n")             # same tidy-up the TileMap does
+    rows = textwrap.dedent(layout).split("\n")  # same tidy-up the TileMap does
     while rows and not rows[0].strip():
         rows.pop(0)
     while rows and not rows[-1].strip():
@@ -715,6 +906,7 @@ def _layout_rows(layout):
 
 class MapPreview(GameSnake._Drawn):
     """A little picture of a stage: ground is light, blast zones are red, spawn points are gold dots."""
+
     _LOOKS = ("max_w", "max_h")
 
     def __init__(self, layout, x, y, max_w, max_h, fixed=True):
@@ -728,12 +920,21 @@ class MapPreview(GameSnake._Drawn):
         small = pygame.Surface((cols, count))
         for r, line in enumerate(rows):
             for c, ch in enumerate(line):
-                small.set_at((c, r), (255, 215, 90) if ch in "1234" else _MAP_COLOURS.get(ch, _MAP_COLOURS["x"]))
+                small.set_at(
+                    (c, r),
+                    (255, 215, 90)
+                    if ch in "1234"
+                    else _MAP_COLOURS.get(ch, _MAP_COLOURS["x"]),
+                )
         scale = max(1, min(self.max_w // cols, self.max_h // count))
         image = pygame.transform.scale(small, (cols * scale, count * scale))
-        if scale == 1 and (self.max_w > cols or self.max_h > count):          # tiny stage on a big preview: stretch it
+        if scale == 1 and (
+            self.max_w > cols or self.max_h > count
+        ):  # tiny stage on a big preview: stretch it
             factor = min(self.max_w / cols, self.max_h / count)
-            image = pygame.transform.scale(small, (int(cols * factor), int(count * factor)))
+            image = pygame.transform.scale(
+                small, (int(cols * factor), int(count * factor))
+            )
         return [("mappreview", image.convert_alpha())]
 
 
@@ -750,7 +951,18 @@ async def map_select(maps, choice=0):
     choice = max(0, min(total - 1, choice))
 
     layer.text("CHOOSE A MAP", W / 2, 52, 64, GOLD, outline=4)
-    layer.add(Box(780, 380, (20, 20, 34), W / 2, 285, border=3, border_colour=(90, 90, 130), radius=12))
+    layer.add(
+        Box(
+            780,
+            380,
+            (20, 20, 34),
+            W / 2,
+            285,
+            border=3,
+            border_colour=(90, 90, 130),
+            radius=12,
+        )
+    )
     previews = [layer.add(MapPreview(m["layout"], W / 2, 285, 760, 360)) for m in maps]
     random_mark = layer.text("?", W / 2, 285, 220, (120, 120, 150), outline=4)
     name_text = layer.text("", W / 2, 520, 52, "white", outline=3)
@@ -763,12 +975,33 @@ async def map_select(maps, choice=0):
     frames, thumbs = [], []
     for i in range(total):
         x = start_x + i * (thumb_w + gap)
-        frames.append(layer.add(Box(thumb_w + 8, 76, (255, 215, 90), x, 640, alpha=0, border=3, border_colour=(70, 70, 100), radius=6)))
+        frames.append(
+            layer.add(
+                Box(
+                    thumb_w + 8,
+                    76,
+                    (255, 215, 90),
+                    x,
+                    640,
+                    alpha=0,
+                    border=3,
+                    border_colour=(70, 70, 100),
+                    radius=6,
+                )
+            )
+        )
         if i < n:
             thumbs.append(layer.add(MapPreview(maps[i]["layout"], x, 640, thumb_w, 68)))
         else:
             thumbs.append(layer.text("?", x, 640, 54, (150, 150, 180), outline=2))
-    layer.text("Left / Right: browse     Enter / A: pick     Esc / B: back", W / 2, H - 22, 20, (140, 140, 170), outline=1)
+    layer.text(
+        "Left / Right: browse     Enter / A: pick     Esc / B: back",
+        W / 2,
+        H - 22,
+        20,
+        (140, 140, 170),
+        outline=1,
+    )
 
     result = None
     done = False
@@ -787,7 +1020,10 @@ async def map_select(maps, choice=0):
             p.visible = i == choice
         random_mark.visible = choice == n
         if choice < n:
-            name_text.text, blurb_text.text = maps[choice]["name"], maps[choice]["blurb"]
+            name_text.text, blurb_text.text = (
+                maps[choice]["name"],
+                maps[choice]["blurb"],
+            )
         else:
             name_text.text, blurb_text.text = "Random", "A surprise stage every time."
         name_text.x = blurb_text.x = W / 2

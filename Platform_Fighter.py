@@ -1,22 +1,29 @@
-from GameSnake import *
-from Controls import *      # per-player key / button layouts + saved settings
-from Menus import *         # main menu, settings, character select, pause
-import math, random, time, zlib, os, asyncio
-import pygame
-import Network                # online play: lobby server + client
-from OnlineMenus import online_menu
-from Remote import Remote     # phones used as controllers over the local Wi-Fi
-import MatchSystem as ms     # rules, lives, stats, crowns, match screens
+import asyncio
+import math
+import os
+import random
+import time
+import zlib
 from types import SimpleNamespace
 
-#Set the Screen Size and FPS
+import pygame
+
+import MatchSystem as ms  # rules, lives, stats, crowns, match screens
+import Network  # online play: lobby server + client
+from Controls import *  # per-player key / button layouts + saved settings
+from GameSnake import *
+from Menus import *  # main menu, settings, character select, pause
+from OnlineMenus import online_menu
+from Remote import Remote  # phones used as controllers over the local Wi-Fi
+
+# Set the Screen Size and FPS
 Screen.size(1280, 720)
 Screen.fps = 60
 
-#Allows the Screen to be Moved and Altered
+# Allows the Screen to be Moved and Altered
 Screen.set_resizable(True)
 
-#LEVEL LAYOUTS AND LOADING
+# LEVEL LAYOUTS AND LOADING
 default_stage = """
 QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ
 ZxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxZ
@@ -137,8 +144,9 @@ default_legend = {
     "#": "wall",
 }
 
-#---------------- extra stages ----------------
-#Stage Builder thingy for when im lazzzyyy
+
+# ---------------- extra stages ----------------
+# Stage Builder thingy for when im lazzzyyy
 def make_stage(cols, rows, platforms, spawns, barrel):
     grid = [["x"] * cols for _ in range(rows)]
     for c in range(cols):
@@ -154,116 +162,182 @@ def make_stage(cols, rows, platforms, spawns, barrel):
     grid[barrel[1]][barrel[0]] = "b"
     return "\n".join("".join(row) for row in grid)
 
+
 # Every stage the map select screen offers. layout = the stage, legend = which tile picture each character uses.
 MAPS = [
-    {"name": "Sky Isles", "blurb": "The classic. Open sky and one big drifting platform.", "layout": default_stage},
-    {"name": "Twin Isles",   "blurb": "Two side by side islands",     "layout": twin_islands},
-    {"name": "Invertigo",  "blurb": "Two islands and one tiny platform in the middle.",      "layout": invertigo},
+    {
+        "name": "Sky Isles",
+        "blurb": "The classic. Open sky and one big drifting platform.",
+        "layout": default_stage,
+    },
+    {"name": "Twin Isles", "blurb": "Two side by side islands", "layout": twin_islands},
+    {
+        "name": "Invertigo",
+        "blurb": "Two islands and one tiny platform in the middle.",
+        "layout": invertigo,
+    },
 ]
 allLevels = {i + 1: m["layout"] for i, m in enumerate(MAPS)}
 allLegends = {i + 1: default_legend for i in range(len(MAPS))}
 
-def load_level(level_num,LevelList,LegendList):
+
+def load_level(level_num, LevelList, LegendList):
     global level
 
     legend = LegendList[level_num]
-    if 'level' in globals():
-        level.delete()
-        
     layout = LevelList[level_num]
     level = TileMap(layout, legend, tile_size=32, solid="0#")
 
 
-P1_CONTROLS = {"left": "a", "right": "d", "up": "w", "down": "s",
-               "jump": "space", "dash": "left shift", "parry": "q",
-               "heavy": "h", "light": "j"}
+P1_CONTROLS = {
+    "left": "a",
+    "right": "d",
+    "up": "w",
+    "down": "s",
+    "jump": "space",
+    "dash": "left shift",
+    "parry": "q",
+    "heavy": "h",
+    "light": "j",
+}
 
-P2_CONTROLS = {"left": "left", "right": "right", "up": "up", "down": "down",
-               "jump": "right shift", "dash": "right ctrl", "parry": "/",
-               "heavy": ".", "light": ","}
+P2_CONTROLS = {
+    "left": "left",
+    "right": "right",
+    "up": "up",
+    "down": "down",
+    "jump": "right shift",
+    "dash": "right ctrl",
+    "parry": "/",
+    "heavy": ".",
+    "light": ",",
+}
 
 # Controller bindings (shared by every controller). Names: a b x y  lb rb  lt rt  start back  l3 r3
 # "left" "right" "up" "down" mean left stick OR d-pad. A binding can be one name or a tuple of names.
 # Buttons are named by POSITION, so "a" is the bottom face button (Cross on PlayStation).
-PAD_CONTROLS = {"left": "left", "right": "right", "up": "up", "down": "down",
-                "jump": "a", "dash": "rt", "parry": "lt",
-                "heavy": "y", "light": "x"}
+PAD_CONTROLS = {
+    "left": "left",
+    "right": "right",
+    "up": "up",
+    "down": "down",
+    "jump": "a",
+    "dash": "rt",
+    "parry": "lt",
+    "heavy": "y",
+    "light": "x",
+}
 
 # Every player slot gets its OWN copy of these, which the Settings menu can change. Players 3 and 4 have no keyboard keys by default
 # (they are controller players until you bind some in Settings > Controls), and the choices are saved to settings.json.
 settings = Settings(default_keys=[P1_CONTROLS, P2_CONTROLS], default_pad=PAD_CONTROLS)
 settings.apply()
 
-#Everything that can change how a fight plays out. Online, players must have identical copies or the fights would drift apart.
+# Everything that can change how a fight plays out. Online, players must have identical copies or the fights would drift apart.
 _HERE = os.path.dirname(os.path.abspath(__file__))
-ONLINE_BUILD = Network.build_id([os.path.join(_HERE, f) for f in ("Platform_Fighter.py", "GameSnake.py", "MatchSystem.py")])
+ONLINE_BUILD = Network.build_id(
+    [
+        os.path.join(_HERE, f)
+        for f in ("Platform_Fighter.py", "GameSnake.py", "MatchSystem.py")
+    ]
+)
 
-#The random numbers that affect gameplay (e.g. how fast a droplet is thrown). Seeded identically for everyone online.
-#(random_float() is still fine for particles and sounds, which only change how things LOOK.)
+# The random numbers that affect gameplay (e.g. how fast a droplet is thrown). Seeded identically for everyone online.
+# (random_float() is still fine for particles and sounds, which only change how things LOOK.)
 sim_rng = random.Random()
 
-#==========================================================
+# ==========================================================
 # MOVEMENT TUNING
-#==========================================================
+# ==========================================================
 
 # How many frames you can still jump after leaving the ground. It's also how the game knows you're standing on
 # something: touching the floor sets coyote_time to COYOTE_TIME, and "exactly COYOTE_TIME" means "grounded this frame".
 COYOTE_TIME = 15
 
-#==========================================================
+# ==========================================================
 # PARRY / RIPOSTE TUNING
-#==========================================================
+# ==========================================================
 
-PARRY_STUN = 180          # frames an attacker is stunned (and open to a riposte) after being parried
-RIPOSTE_RANGE_X = 80     # how close you must be to a parried player for neutral+light to become a riposte
+PARRY_STUN = (
+    180  # frames an attacker is stunned (and open to a riposte) after being parried
+)
+RIPOSTE_RANGE_X = 80  # how close you must be to a parried player for neutral+light to become a riposte
 RIPOSTE_RANGE_Y = 45
 
-#==========================================================
+# ==========================================================
 # VFX
-#==========================================================
+# ==========================================================
 
-HITSTOP_MIN_DAMAGE = 8   # hits weaker than this don't freeze the game at all
-HITSTOP_DIVISOR = 3      # frames frozen = damage / this
-HITSTOP_MAX = 30         # never freeze for longer than this many frames
+HITSTOP_MIN_DAMAGE = 8  # hits weaker than this don't freeze the game at all
+HITSTOP_DIVISOR = 3  # frames frozen = damage / this
+HITSTOP_MAX = 30  # never freeze for longer than this many frames
 
-BLOOD = ["darkred", (150, 0, 0), (200, 10, 10)]   # every blood particle picks one of these
-BLOOD_PER_DAMAGE = 1.5   # blood particles = 4 + damage * this
+BLOOD = [
+    "darkred",
+    (150, 0, 0),
+    (200, 10, 10),
+]  # every blood particle picks one of these
+BLOOD_PER_DAMAGE = 1.5  # blood particles = 4 + damage * this
 BLOOD_MAX = 70
 
-#CLASSES
+# CLASSES
 
-#==========================================================
+# ==========================================================
 # COMBAT BUILDING BLOCKS
 #   Hitbox     - one damaging rectangle (owns the knockback maths, and what happens when it's parried)
 #   Move       - base class for anything that can sit in player.current_attack
 #   Attack     - the simple "startup / active / recovery" move (one hitbox)
 #   Projectile - a hitbox that travels on its own
-#==========================================================
+# ==========================================================
 
-class Hitbox: # Damaging Hitboxes
+
+class Hitbox:  # Damaging Hitboxes
     """
     mode decides which way a victim is launched:
       "angle"  - fixed angle, mirrored by the attacker's facing (0 = forward, 90 = up, negative = down/spike)
       "radial" - straight away from the centre of this hitbox (explosions)
       "pull"   - horizontally TOWARDS the owner, vertical part still comes from angle (inverse knockback)
     """
-    def __init__(self, owner, width, height, offset, damage, kbx, kby, angle, stun, mode="angle", colour="red", hitstop=None):
+
+    def __init__(
+        self,
+        owner,
+        width,
+        height,
+        offset,
+        damage,
+        kbx,
+        kby,
+        angle,
+        stun,
+        mode="angle",
+        colour="red",
+        hitstop=None,
+    ):
         self.owner = owner
         self.offset = offset
-        self.damage, self.kbx, self.kby, self.angle, self.stun = damage, kbx, kby, angle, stun
+        self.damage, self.kbx, self.kby, self.angle, self.stun = (
+            damage,
+            kbx,
+            kby,
+            angle,
+            stun,
+        )
         self.mode = mode
-        self.hitstop = hitstop            # frames to freeze the game on hit. None = worked out from damage, 0 = never
+        self.hitstop = hitstop  # frames to freeze the game on hit. None = worked out from damage, 0 = never
         self.zone = Zone(0, 0, width, height, colour)
         self.already_hit = set()
         self.active = False
-        self.projectile = None        # set by Projectile, so a parry knows to reflect instead of stun
-        self.on_hit = None            # optional function(target), called whenever this hitbox lands a hit (not a parried one)
-        self._ghosts = []                 # see-through copies of this hitbox that have gone through a portal
+        self.projectile = (
+            None  # set by Projectile, so a parry knows to reflect instead of stun
+        )
+        self.on_hit = None  # optional function(target), called whenever this hitbox lands a hit (not a parried one)
+        self._ghosts = []  # see-through copies of this hitbox that have gone through a portal
         self._deleted = False
 
     def set_active(self, on):
         if on and not self.active:
-            self.already_hit.clear()      # a re-activated box can hit again
+            self.already_hit.clear()  # a re-activated box can hit again
         self.active = on
         self.zone.visible = on
         if not on:
@@ -282,11 +356,15 @@ class Hitbox: # Damaging Hitboxes
         if not self.active:
             return False
         boxes = [(self.zone._rect(), None)]
-        if self.projectile is None:       # melee only: projectiles teleport as a whole instead
+        if (
+            self.projectile is None
+        ):  # melee only: projectiles teleport as a whole instead
             boxes += portal_slices(self.zone._rect(), self.owner.x)
         while len(self._ghosts) < len(boxes) - 1:
             self._ghosts.append(Zone(0, 0, 1, 1, self.zone.colour))
-        for i, g in enumerate(self._ghosts):      # show the slice that came out of the other portal
+        for i, g in enumerate(
+            self._ghosts
+        ):  # show the slice that came out of the other portal
             if i + 1 < len(boxes):
                 r = boxes[i + 1][0]
                 g.x, g.y, g.width, g.height = r.centerx, r.centery, r.width, r.height
@@ -295,7 +373,7 @@ class Hitbox: # Damaging Hitboxes
                 g.visible = False
         landed = False
         for t in targets:
-            if self._deleted:             # a parry can cancel the whole move mid-loop
+            if self._deleted:  # a parry can cancel the whole move mid-loop
                 break
             if t in self.already_hit:
                 continue
@@ -309,43 +387,58 @@ class Hitbox: # Damaging Hitboxes
 
     def hit(self, target, facing, centre=None):
         t_stats = getattr(target, "stats", None)
-        if t_stats is not None and t_stats.invuln > 0:      # respawn shield: nothing touches you
+        if (
+            t_stats is not None and t_stats.invuln > 0
+        ):  # respawn shield: nothing touches you
             return False
         if target.parrying:
             # Parry Colour Burst
             Particles.burst(
-                target.x, target.y,
+                target.x,
+                target.y,
                 count=70,
                 colour=(100, 50, 255),
                 speed=(10, 12),
                 life=(30, 60),
                 size=(3, 7),
                 gravity=0,
-                drag=0.98
+                drag=0.98,
             )
             if self.projectile:
-                self.projectile.reflect(target)        # parried projectile: sent back at the thrower
+                self.projectile.reflect(
+                    target
+                )  # parried projectile: sent back at the thrower
             else:
-                self.owner.on_parried(target)          # parried melee: attacker is stunned and left open
+                self.owner.on_parried(
+                    target
+                )  # parried melee: attacker is stunned and left open
             target.on_parry_success()
             return False
-        hitsfx = ["Dmg","Dmg2","Dmg3"]
-        Sound.play(hitsfx[random_number(0,2)])
-        dealt = self.damage * match.rules.damage_mult * getattr(self.owner, "power", 1)        # the Damage Rate rule, and the owner's attack power (Sion's Pain Trade)
+        hitsfx = ["Dmg", "Dmg2", "Dmg3"]
+        Sound.play(hitsfx[random_number(0, 2)])
+        dealt = (
+            self.damage * match.rules.damage_mult * getattr(self.owner, "power", 1)
+        )  # the Damage Rate rule, and the owner's attack power (Sion's Pain Trade)
         target.health += dealt
-        ms.record_hit(self.owner, target, dealt)             # stats + remembers who hit you last (for kill credit)
-        training_on_hit(self.owner, target, dealt)           # combo counter (does nothing outside training)
+        ms.record_hit(
+            self.owner, target, dealt
+        )  # stats + remembers who hit you last (for kill credit)
+        training_on_hit(
+            self.owner, target, dealt
+        )  # combo counter (does nothing outside training)
         scale = (target.health / 200) + 1
         a = math.radians(self.angle)
         if not self.projectile:
-            self.owner.dash_charges = max(self.owner.dash_charges, 1)       # (max, so a character with 2 dashes keeps them)
+            self.owner.dash_charges = max(
+                self.owner.dash_charges, 1
+            )  # (max, so a character with 2 dashes keeps them)
             self.owner.jump_charges = max(self.owner.jump_charges, 1)
 
         if self.mode == "radial":
             cx, cy = centre if centre else (self.zone.x, self.zone.y)
             dx = target.x - cx
             dy = target.y - cy
-            dist = math.hypot(dx, dy) or 1          # `or 1` avoids dividing by zero
+            dist = math.hypot(dx, dy) or 1  # `or 1` avoids dividing by zero
             vx, vy = dx / dist, dy / dist
         elif self.mode == "pull":
             toward_owner = 1 if self.owner.x > target.x else -1
@@ -353,7 +446,7 @@ class Hitbox: # Damaging Hitboxes
         else:
             vx, vy = math.cos(a) * facing, -math.sin(a)
 
-        target.on_hit()                            # cancels whatever the victim was doing (first, it releases the move's lock)
+        target.on_hit()  # cancels whatever the victim was doing (first, it releases the move's lock)
         knockback_scale = getattr(self.owner, "knockback_power", 1.0)
         target.x_velocity = vx * self.kbx * scale * knockback_scale
         target.y_velocity = vy * self.kby * scale * knockback_scale
@@ -361,7 +454,9 @@ class Hitbox: # Damaging Hitboxes
         target.NoGravTimer = 0
 
         self.hit_effects(target)
-        self.owner.on_dealt_hit(self.damage, target)      # lets a character react to landing ANY hit (Cleaning Lady fills her trash bag)
+        self.owner.on_dealt_hit(
+            self.damage, target
+        )  # lets a character react to landing ANY hit (Cleaning Lady fills her trash bag)
         if self.on_hit:
             self.on_hit(target)
         return True
@@ -378,12 +473,32 @@ class Hitbox: # Damaging Hitboxes
     def hit_effects(self, target):
         # Blood sprays the way the victim is being launched (GameSnake angles: 0 = up, 90 = right)
         vx, vy = target.x_velocity, target.y_velocity
-        direction = None if abs(vx) + abs(vy) < 0.1 else math.degrees(math.atan2(vx, -vy)) % 360
+        direction = (
+            None if abs(vx) + abs(vy) < 0.1 else math.degrees(math.atan2(vx, -vy)) % 360
+        )
         amount = min(BLOOD_MAX, int(4 + self.damage * BLOOD_PER_DAMAGE))
-        Particles.burst(target.x, target.y, count=amount, colour=BLOOD,
-                        direction=direction, spread=70, speed=(3, 9), life=(15, 35), size=(2, 4), gravity=0.3)
-        Particles.burst(target.x, target.y, count=amount // 3, colour=BLOOD,      # a smaller mist going every direction
-                        speed=(1, 3), life=(10, 20), size=(1, 3), gravity=0.1)
+        Particles.burst(
+            target.x,
+            target.y,
+            count=amount,
+            colour=BLOOD,
+            direction=direction,
+            spread=70,
+            speed=(3, 9),
+            life=(15, 35),
+            size=(2, 4),
+            gravity=0.3,
+        )
+        Particles.burst(
+            target.x,
+            target.y,
+            count=amount // 3,
+            colour=BLOOD,  # a smaller mist going every direction
+            speed=(1, 3),
+            life=(10, 20),
+            size=(1, 3),
+            gravity=0.1,
+        )
 
         frames = self.hitstop_frames()
         if frames > 0:
@@ -400,11 +515,16 @@ class Hitbox: # Damaging Hitboxes
 class Move:
     """Base class for anything that can be stored in Player.current_attack.
     Needs: update(targets), cancel(), .finished and .total_frames (the lock applied by start_attack)."""
-    total_frames = 10 ** 6            # variable-length moves lock the owner "forever" and free them with end()
+
+    total_frames = (
+        10**6
+    )  # variable-length moves lock the owner "forever" and free them with end()
 
     def __init__(self, owner):
         self.owner = owner
-        self.facing = owner.facing    # snapshot, so holding left/right mid-move can't flip it
+        self.facing = (
+            owner.facing
+        )  # snapshot, so holding left/right mid-move can't flip it
         self.finished = False
         self.cancelled = False
         self.hitboxes = []
@@ -418,7 +538,7 @@ class Move:
 
     def end(self, recovery=0):
         """Finish the move. recovery = extra frames the owner stays locked afterwards."""
-        if not self.cancelled:        # a cancelled move (parried, hit...) must not overwrite the stun that cancelled it
+        if not self.cancelled:  # a cancelled move (parried, hit...) must not overwrite the stun that cancelled it
             self.owner.actionableTimer = recovery
         self.finished = True
         self.cancel()
@@ -435,10 +555,31 @@ class Attack(Move):
     on_connect(owner) - called whenever the hitbox lands a hit (pogo bounce...)
     hitstop           - frames to freeze the game when it lands (None = worked out from damage, 0 = never)
     active=0 gives a move that never hits, handy for throws that only spawn a projectile."""
-    def __init__(self, owner, width, height, offset, startup, active, recovery,
-                 damage, knockbackx, knockbacky, angle, stun,
-                 mode="angle", on_fire=None, on_connect=None, hitstop=None,
-                 sprite_name=None, pose_sprite_name=None, pose_frames=0, sprite_frames=None, on_end=None):
+
+    def __init__(
+        self,
+        owner,
+        width,
+        height,
+        offset,
+        startup,
+        active,
+        recovery,
+        damage,
+        knockbackx,
+        knockbacky,
+        angle,
+        stun,
+        mode="angle",
+        on_fire=None,
+        on_connect=None,
+        hitstop=None,
+        sprite_name=None,
+        pose_sprite_name=None,
+        pose_frames=0,
+        sprite_frames=None,
+        on_end=None,
+    ):
         super().__init__(owner)
         self.startup, self.active, self.recovery = startup, active, recovery
         self.total_frames = startup + active + recovery
@@ -455,15 +596,30 @@ class Attack(Move):
         self.pose_sprite_name, self.pose_frames = pose_sprite_name, pose_frames
         self.pose_visual = None
         self._pose_was_visible = None
-        self.hitbox = self.add_hitbox(Hitbox(owner, width, height, offset,
-                                             damage, knockbackx, knockbacky, angle, stun, mode, hitstop=hitstop))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner,
+                width,
+                height,
+                offset,
+                damage,
+                knockbackx,
+                knockbacky,
+                angle,
+                stun,
+                mode,
+                hitstop=hitstop,
+            )
+        )
 
     def is_active(self):
         return self.startup <= self.frame < self.startup + self.active
 
     def _restore_player_sprite(self):
         if self._player_sprite_state is not None:
-            self.owner._costumes, self.owner.name, self.owner.costume = self._player_sprite_state
+            self.owner._costumes, self.owner.name, self.owner.costume = (
+                self._player_sprite_state
+            )
             self._player_sprite_state = None
 
     def cancel(self):
@@ -486,8 +642,10 @@ class Attack(Move):
         self.hitbox.place(o.x, o.y, self.facing)
 
         # Optional full-character pose, shown over the player during a move.
-        pose_now = (self.pose_sprite_name is not None
-                    and self.startup <= self.frame < self.startup + self.pose_frames)
+        pose_now = (
+            self.pose_sprite_name is not None
+            and self.startup <= self.frame < self.startup + self.pose_frames
+        )
         if pose_now:
             if self.pose_visual is None:
                 self._pose_was_visible = o.visible
@@ -506,9 +664,11 @@ class Attack(Move):
         # Swap the player's own image during active frames by default.
         # sprite_frames optionally keeps the replacement visible for a set
         # number of frames, including startup/recovery and a short visual tail.
-        sprite_now = (self.sprite_name is not None
-                      and (active_now if self.sprite_frames is None
-                           else self.frame < self.sprite_frames))
+        sprite_now = self.sprite_name is not None and (
+            active_now
+            if self.sprite_frames is None
+            else self.frame < self.sprite_frames
+        )
         if sprite_now:
             if self._player_sprite_state is None:
                 self._player_sprite_state = (o._costumes, o.name, o.costume)
@@ -543,37 +703,53 @@ projectiles = []
 # Areas where gravity is different (Angellica's gravity zone). Each one has .scale and .contains(player).
 gravity_fields = []
 
+
 def gravity_scale(player):
     """How strongly gravity pulls this player right now (1 = normal). Overlapping fields don't stack: the weakest one wins."""
     return min([f.scale for f in gravity_fields if f.contains(player)], default=1)
 
-class Projectile: #Player Attack Projectiles
-    def __init__(self, x, y, facing, speed, lifetime, hitbox, pierce=False, angle=0, gravity=0, ignore_tiles=False):
+
+class Projectile:  # Player Attack Projectiles
+    def __init__(
+        self,
+        x,
+        y,
+        facing,
+        speed,
+        lifetime,
+        hitbox,
+        pierce=False,
+        angle=0,
+        gravity=0,
+        ignore_tiles=False,
+    ):
         self.x, self.y, self.facing = x, y, facing
         self.speed, self.lifetime = speed, lifetime
-        self.angle = angle            # degrees away from straight ahead: 0 = forward, 90 = straight up, negative = down
-        self.gravity = gravity        # pulls it down a bit more every frame, so shots can arc
+        self.angle = angle  # degrees away from straight ahead: 0 = forward, 90 = straight up, negative = down
+        self.gravity = gravity  # pulls it down a bit more every frame, so shots can arc
         self.fall = 0
-        self.ignore_tiles = ignore_tiles   # True = flies straight through walls and the floor
-        self.portal_travel = not ignore_tiles       # Rex's ship ignores portals
+        self.ignore_tiles = (
+            ignore_tiles  # True = flies straight through walls and the floor
+        )
+        self.portal_travel = not ignore_tiles  # Rex's ship ignores portals
         self.hitbox = hitbox
         self.hitbox.projectile = self
-        self.pierce = pierce          # False = disappears on its first hit
+        self.pierce = pierce  # False = disappears on its first hit
         hitbox.set_active(True)
         projectiles.append(self)
 
     @property
-    def owner(self):                  # whoever it currently belongs to (changes when reflected)
+    def owner(self):  # whoever it currently belongs to (changes when reflected)
         return self.hitbox.owner
 
     def reflect(self, parrier):
         """Parried! Send it back the way it came, faster, and make it the parrier's projectile."""
         self.facing = -self.facing
-        self.speed = min(self.speed * 1.5, 24)       # capped so it can't skip over a player
+        self.speed = min(self.speed * 1.5, 24)  # capped so it can't skip over a player
         self.lifetime = max(self.lifetime, 45)
         self.hitbox.owner = parrier
         self.hitbox.already_hit = {parrier}
-          # the old owner can be hit again, the parrier can't
+        # the old owner can be hit again, the parrier can't
 
     def update(self, targets, tilemap):
         old_x, old_y = self.x, self.y
@@ -587,34 +763,54 @@ class Projectile: #Player Attack Projectiles
         self.hitbox.place(self.x, self.y, self.facing)
 
         landed = self.hitbox.check(targets, self.facing)
-        if self.lifetime <= 0 or (not self.ignore_tiles and tilemap.is_solid(self.x, self.y)) or (landed and not self.pierce):
+        if (
+            self.lifetime <= 0
+            or (not self.ignore_tiles and tilemap.is_solid(self.x, self.y))
+            or (landed and not self.pierce)
+        ):
             self.hitbox.delete()
             projectiles.remove(self)
 
 
-#==========================================================
+# ==========================================================
 # PLAYER
-#==========================================================
+# ==========================================================
 
-class Player(Sprite): #Generalised Player, Superclass for each Character
 
+class Player(Sprite):  # Generalised Player, Superclass for each Character
     # What the character select screen shows. Every character overrides these, so a new character just works there.
-    title = "Fighter"                 # the name shown on screen
-    blurb = ""                        # a short one line description
-    sprite_name = "player"            # sprite used by this fighter during a match
-    preview = "player"                # sprite used on the character-select screen
-    preview_size = 300                # how big to draw it there (a percentage, like Sprite.size)
-    remote = None                     # the id of the phone driving this player (see Remote.py), or None
-    force_ko = False                  # set by effects that knock a player out directly (Casino's big flip). step_game collects it, respawn clears it
+    title = "Fighter"  # the name shown on screen
+    blurb = ""  # a short one line description
+    sprite_name = "player"  # sprite used by this fighter during a match
+    preview = "player"  # sprite used on the character-select screen
+    preview_size = 300  # how big to draw it there (a percentage, like Sprite.size)
+    remote = None  # the id of the phone driving this player (see Remote.py), or None
+    force_ko = False  # set by effects that knock a player out directly (Casino's big flip). step_game collects it, respawn clears it
 
-    def __init__(self,currentLevel, name, x=None, y=None, size=100, spawnIcon = "p", controls=None, pad=None, pad_controls=None, slot=None):
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
         super().__init__(self.sprite_name, x, y, size)
         self.rotate_mode = "flip"
-        self.controls = controls          # a keyboard controls dictionary, or None for no keyboard input
-        self.net = None                   # online: a NetInput that replaces the keyboard / controller
-        self.pad = pad                    # which controller slot drives this player (0 = first), or None
-        self.pad_controls = pad_controls or PAD_CONTROLS    # this player's controller layout
-        self.slot = slot                  # which player they are (0 = P1 ... 3 = P4)
+        self.controls = (
+            controls  # a keyboard controls dictionary, or None for no keyboard input
+        )
+        self.net = None  # online: a NetInput that replaces the keyboard / controller
+        self.pad = pad  # which controller slot drives this player (0 = first), or None
+        self.pad_controls = (
+            pad_controls or PAD_CONTROLS
+        )  # this player's controller layout
+        self.slot = slot  # which player they are (0 = P1 ... 3 = P4)
         self.spawnIcon = spawnIcon
         self.max_speed = 7
         self.walk_acceleration = 3
@@ -640,17 +836,17 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
         self.parrying = False
         self.parryTimer = 0
         self.parryCooldown = 0
-        self.parried_timer = 0            # >0 = just got parried, wide open to a riposte
+        self.parried_timer = 0  # >0 = just got parried, wide open to a riposte
         self.facing = 1
         self.current_attack = None
         self.health = 0
 
-        self.set_hitbox(20, 25, 0, 0)     # every player gets the same hitbox
+        self.set_hitbox(20, 25, 0, 0)  # every player gets the same hitbox
 
         px, py = currentLevel.find(spawnIcon)[0]
-        self.go_to(px,py)
+        self.go_to(px, py)
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
     # Everything reads input through these, so no code mentions a specific key.
     # Actions: left right up down jump dash parry heavy light
 
@@ -661,13 +857,17 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
     def held(self, action):
         if self.net is not None:
             return self.net.held(action)
-        if self.remote is not None and Remote.held(self.remote, action):      # a phone
+        if self.remote is not None and Remote.held(self.remote, action):  # a phone
             return True
         key = self.controls.get(action) if self.controls is not None else None
         if key and Keyboard.held(key):
             return True
         button = self.pad_controls.get(action)
-        return self.pad is not None and button is not None and Gamepad.held(self.pad, button)
+        return (
+            self.pad is not None
+            and button is not None
+            and Gamepad.held(self.pad, button)
+        )
 
     def pressed(self, action):
         if self.net is not None:
@@ -678,47 +878,68 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
         if key and Keyboard.pressed(key):
             return True
         button = self.pad_controls.get(action)
-        return self.pad is not None and button is not None and Gamepad.pressed(self.pad, button)
+        return (
+            self.pad is not None
+            and button is not None
+            and Gamepad.pressed(self.pad, button)
+        )
 
-    #---------------- movement ----------------
+    # ---------------- movement ----------------
 
-    def handle_movement(self,currentLevel: TileMap):
+    def handle_movement(self, currentLevel: TileMap):
         old_y = self.y
         old_x = self.x
 
-        #Decrementing Movement Related Timers 
-        if self.jump_buffer > 0: self.jump_buffer -= 1
-        if self.coyote_time > 0: self.coyote_time -= 1
-        if self.actionableTimer > 0: self.actionableTimer -= 1
-        if self.NoGravTimer > 0: self.NoGravTimer -= 1
-        if self.parried_timer > 0: self.parried_timer -= 1
+        # Decrementing Movement Related Timers
+        if self.jump_buffer > 0:
+            self.jump_buffer -= 1
+        if self.coyote_time > 0:
+            self.coyote_time -= 1
+        if self.actionableTimer > 0:
+            self.actionableTimer -= 1
+        if self.NoGravTimer > 0:
+            self.NoGravTimer -= 1
+        if self.parried_timer > 0:
+            self.parried_timer -= 1
 
-        if self.dash_timer > 0: self.dash_timer -= 1
-        if self.dash_timer == 0: self.is_dashing = False 
-        else: self.is_dashing = True
+        if self.dash_timer > 0:
+            self.dash_timer -= 1
+        if self.dash_timer == 0:
+            self.is_dashing = False
+        else:
+            self.is_dashing = True
 
-        if self.parryCooldown > 0: self.parryCooldown -= 1
-        if self.parryTimer > 0: self.parryTimer -= 1
-        if self.parryTimer == 0: self.parrying = False 
-        else: self.parrying = True
+        if self.parryCooldown > 0:
+            self.parryCooldown -= 1
+        if self.parryTimer > 0:
+            self.parryTimer -= 1
+        if self.parryTimer == 0:
+            self.parrying = False
+        else:
+            self.parrying = True
 
-        if self.actionableTimer == 0: #actionability check
+        if self.actionableTimer == 0:  # actionability check
             self.actionable = True
         else:
-            self.actionable = False 
+            self.actionable = False
 
-        if self.NoGravTimer == 0: #account for gravity
+        if self.NoGravTimer == 0:  # account for gravity
             self.y_velocity += self.gravity * gravity_scale(self)
         if self.pressed("jump"):
-                self.jump_buffer = 5   
+            self.jump_buffer = 5
 
         if self.actionable:
-            
-            if self.held("left"): self.facing = -1
-            if self.held("right"): self.facing = 1
+            if self.held("left"):
+                self.facing = -1
+            if self.held("right"):
+                self.facing = 1
 
-            #Jump Logic
-            if self.jump_buffer != 0 and self.jump_charges > 0 and self.coyote_time == 0:
+            # Jump Logic
+            if (
+                self.jump_buffer != 0
+                and self.jump_charges > 0
+                and self.coyote_time == 0
+            ):
                 self.jump_charges -= 1
                 self.y_velocity = -(self.jump_velocity + 2)
                 self.jump_buffer = 0
@@ -727,9 +948,10 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
                 self.jump_buffer = 0
                 self.coyote_time = 0
 
-            #Walk Logic
-            if self.coyote_time == COYOTE_TIME - 1: #A Grounded Check (one frame has already counted down)
-
+            # Walk Logic
+            if (
+                self.coyote_time == COYOTE_TIME - 1
+            ):  # A Grounded Check (one frame has already counted down)
                 if self.held("left"):
                     if self.x_velocity > -self.max_speed:
                         self.x_velocity -= self.walk_acceleration
@@ -741,8 +963,7 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
                         self.x_velocity += self.walk_acceleration
                         if self.x_velocity > self.max_speed:
                             self.x_velocity = self.max_speed
-            else: # Arial Movement Options
-
+            else:  # Arial Movement Options
                 if self.held("left"):
                     if self.x_velocity > -self.max_speed:
                         self.x_velocity -= self.air_acceleration
@@ -758,15 +979,19 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
                 if self.pressed("dash") and self.dash_charges > 0:
                     self.dash_charges -= 1
                     currentInputDir = 0
-                    if self.held("left"): currentInputDir -= 1
-                    if self.held("right"): currentInputDir += 1
+                    if self.held("left"):
+                        currentInputDir -= 1
+                    if self.held("right"):
+                        currentInputDir += 1
                     if currentInputDir == 0:
                         if self.x_velocity > 0:
                             currentInputDir = 1
                         elif self.x_velocity < 0:
                             currentInputDir = -1
                         else:
-                            currentInputDir = 1 * self.facing   #Move in last direction facing for if you just dash without moving like a fool
+                            currentInputDir = (
+                                1 * self.facing
+                            )  # Move in last direction facing for if you just dash without moving like a fool
                     self.x_velocity = self.dash_speed * currentInputDir
                     self.actionableTimer = 10
                     self.dash_timer = 10
@@ -776,14 +1001,15 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
             if self.pressed("parry") and self.parryCooldown == 0:
                 # Parry Colour Burst
                 Particles.burst(
-                    self.x, self.y,
+                    self.x,
+                    self.y,
                     count=70,
                     colour=(0, 255, 255),
                     speed=(3, 12),
                     life=(10, 20),
                     size=(3, 7),
                     gravity=0,
-                    drag=0.98
+                    drag=0.98,
                 )
                 self.actionableTimer = 30
                 self.parryTimer = 20
@@ -792,27 +1018,27 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
                 self.NoGravTimer = 20
                 self.parryCooldown = 50
 
-        if self.coyote_time == COYOTE_TIME - 1: # Friction Sepreate of actionability
-            #Calculate Ground Friction
-                if self.x_velocity > 0:
-                    self.x_velocity -= self.walk_decceleration
-                    if self.x_velocity < 0:
-                        self.x_velocity = 0
+        if self.coyote_time == COYOTE_TIME - 1:  # Friction Sepreate of actionability
+            # Calculate Ground Friction
+            if self.x_velocity > 0:
+                self.x_velocity -= self.walk_decceleration
                 if self.x_velocity < 0:
-                    self.x_velocity += self.walk_decceleration
-                    if self.x_velocity > 0:
-                        self.x_velocity = 0
+                    self.x_velocity = 0
+            if self.x_velocity < 0:
+                self.x_velocity += self.walk_decceleration
+                if self.x_velocity > 0:
+                    self.x_velocity = 0
         else:
-            #Calculate Air Friction
-                if self.x_velocity > 0:
-                    self.x_velocity -= self.air_decceleration
-                    if self.x_velocity < 0:
-                        self.x_velocity = 0
+            # Calculate Air Friction
+            if self.x_velocity > 0:
+                self.x_velocity -= self.air_decceleration
                 if self.x_velocity < 0:
-                    self.x_velocity += self.air_decceleration
-                    if self.x_velocity > 0:
-                        self.x_velocity = 0
-        
+                    self.x_velocity = 0
+            if self.x_velocity < 0:
+                self.x_velocity += self.air_decceleration
+                if self.x_velocity > 0:
+                    self.x_velocity = 0
+
         self.x += self.x_velocity
         if currentLevel.touching(self):
             self.x = old_x
@@ -827,17 +1053,17 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
                 self.jump_charges = self.max_jump_charges
             self.y_velocity = 0
 
-    #---------------- attacks ----------------
+    # ---------------- attacks ----------------
 
     def attackChecks(self, targets=()):
-        pass                              # characters override this; targets = every other player
+        pass  # characters override this; targets = every other player
 
     def start_attack(self, attack):
-        if self.current_attack is not None:      # can't start one mid-swing
-            attack.cancel()                      # throw away the hitboxes the refused move just built
+        if self.current_attack is not None:  # can't start one mid-swing
+            attack.cancel()  # throw away the hitboxes the refused move just built
             return
         self.current_attack = attack
-        self.actionableTimer = attack.total_frames   # locks movement for the whole move
+        self.actionableTimer = attack.total_frames  # locks movement for the whole move
         self.actionable = False
 
     def update_attack(self, targets):
@@ -852,10 +1078,10 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
         if self.current_attack:
             self.current_attack.cancel()
             self.current_attack = None
-            self.actionableTimer = 0      # the move was holding the lock, so let go of it
+            self.actionableTimer = 0  # the move was holding the lock, so let go of it
             self.NoGravTimer = 0
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
     # Characters override these to draw extra UI next to their damage counter.
     # x, y is the centre of that player's HUD column. Anything you put in hud_sprites is deleted for you when the match ends.
 
@@ -888,7 +1114,7 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
         self.jump_charges = self.max_jump_charges
         self.force_ko = False
 
-    #---------------- getting hit / parrying ----------------
+    # ---------------- getting hit / parrying ----------------
 
     def on_hit(self):
         # Being hit interrupts whatever you were doing (including charging Consume) and closes any riposte window
@@ -902,7 +1128,7 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
         self.parried_timer = PARRY_STUN
         self.NoGravTimer = 0
         direction = 1 if self.x > parrier.x else -1
-        self.x_velocity = direction * 4           # small shove away from the parrier
+        self.x_velocity = direction * 4  # small shove away from the parrier
 
     def on_dealt_hit(self, damage, target):
         """You landed a hit (not a parried one). Characters override this."""
@@ -928,30 +1154,56 @@ class Player(Sprite): #Generalised Player, Superclass for each Character
 
     def try_riposte(self, targets):
         """Neutral light attack next to a parried player = riposte. Returns True if one was started."""
-        near = [t for t in targets
-                if t.parried_timer > 0
-                and abs(t.x - self.x) <= RIPOSTE_RANGE_X
-                and abs(t.y - self.y) <= RIPOSTE_RANGE_Y]
+        near = [
+            t
+            for t in targets
+            if t.parried_timer > 0
+            and abs(t.x - self.x) <= RIPOSTE_RANGE_X
+            and abs(t.y - self.y) <= RIPOSTE_RANGE_Y
+        ]
         if not near:
             return False
         victim = min(near, key=lambda t: abs(t.x - self.x))
-        self.facing = 1 if victim.x >= self.x else -1      # turn to face them before the move snapshots facing
+        self.facing = (
+            1 if victim.x >= self.x else -1
+        )  # turn to face them before the move snapshots facing
         # Quick to start, very slow to finish (finding the weak point), huge damage, barely any knockback
-        self.start_attack(Attack(self, width=90, height=70, offset=(35, 0), startup=3, active=3, recovery=35,
-                                 damage=35, knockbackx=3, knockbacky=3, angle=45, stun=30,
-                                 sprite_name="ven_riposte"))
+        self.start_attack(
+            Attack(
+                self,
+                width=90,
+                height=70,
+                offset=(35, 0),
+                startup=3,
+                active=3,
+                recovery=35,
+                damage=35,
+                knockbackx=3,
+                knockbacky=3,
+                angle=45,
+                stun=30,
+                sprite_name="ven_riposte",
+            )
+        )
         return True
 
-#Dummies <3 (theyre gonna get murdered)
+
+# Dummies <3 (theyre gonna get murdered)
 
 DUMMY_BEHAVIOURS = ["Stand Still", "Walk", "Jump", "Parry Loop", "Parry on Attack"]
-DUMMY_REACTION = 14        # frames the "Parry on Attack" dummy needs to notice a nearby attack before it parries
+DUMMY_REACTION = 14  # frames the "Parry on Attack" dummy needs to notice a nearby attack before it parries
+
 
 class Dummy(Player):
     """A training partner. 'Stand Still' does nothing. Every other behaviour just presses buttons through the normal
     held() / pressed() functions (see think()), so the dummy moves, jumps, dashes and parries by exactly the same rules as a player."""
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="e", slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls=None, slot=slot)
+
+    def __init__(
+        self, currentLevel, name, x=None, y=None, size=100, spawnIcon="e", slot=None
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls=None, slot=slot
+        )
         self.behaviour = DUMMY_BEHAVIOURS[0]
         self.want_held, self.want_pressed = set(), set()
         self.react = 0
@@ -968,7 +1220,12 @@ class Dummy(Player):
         elif b == "Parry Loop" and f % 60 == 0:
             self.want_pressed.add("parry")
         if b == "Parry on Attack":
-            threat = any(o.current_attack is not None and abs(o.x - self.x) < 150 and abs(o.y - self.y) < 110 for o in foes)
+            threat = any(
+                o.current_attack is not None
+                and abs(o.x - self.x) < 150
+                and abs(o.y - self.y) < 110
+                for o in foes
+            )
             self.react = self.react + 1 if threat else 0
             if self.react == DUMMY_REACTION:
                 self.want_pressed.add("parry")
@@ -981,11 +1238,13 @@ class Dummy(Player):
     def pressed(self, action):
         return action in self.want_pressed
 
-#==========================================================
+
+# ==========================================================
 # CHARACTER: VEN- special moves (multi-stage, so they get their own classes)
-#==========================================================
+# ==========================================================
 class BlastBouncer(Move):
     """Shoot Downward, and Launch yourself upward"""
+
     def __init__(self, owner, sprite_name=None):
         super().__init__(owner)
         self.owner = owner
@@ -993,12 +1252,16 @@ class BlastBouncer(Move):
         self._player_sprite_state = None
         self.state, self.timer = "startup", 20
         self.fall_frames = 0
-        self.rise = self.add_hitbox(Hitbox(owner, 70, 150, (0, 75), damage=7, kbx=5, kby=25, angle=-90, stun=20))
+        self.rise = self.add_hitbox(
+            Hitbox(owner, 70, 150, (0, 75), damage=7, kbx=5, kby=25, angle=-90, stun=20)
+        )
         Sound.play("BlastBouncePrepare")
 
     def _restore_player_sprite(self):
         if self._player_sprite_state is not None:
-            self.owner._costumes, self.owner.name, self.owner.costume = self._player_sprite_state
+            self.owner._costumes, self.owner.name, self.owner.costume = (
+                self._player_sprite_state
+            )
             self._player_sprite_state = None
 
     def cancel(self):
@@ -1047,8 +1310,10 @@ class BlastBouncer(Move):
             if self.timer <= 0:
                 self.end()
 
+
 class GroundSlam(Move):
     """Slam straight down. The moment you land, a jab-shaped hit goes off on BOTH sides."""
+
     def __init__(self, owner, sprite_name=None):
         super().__init__(owner)
         self.state, self.timer = "slam", 0
@@ -1056,13 +1321,23 @@ class GroundSlam(Move):
         self.sprite_name = sprite_name
         self._player_sprite_state = None
         owner.x_velocity = 0
-        self.right = self.add_hitbox(Hitbox(owner, 40, 50, (25, -5), damage=7, kbx=10, kby=10, angle=80, stun=14))
-        self.left = self.add_hitbox(Hitbox(owner, 40, 50, (-25, -5), damage=7, kbx=10, kby=10, angle=80, stun=14))
-        self.left.already_hit = self.right.already_hit        # the same set, so someone standing in the middle is only hit once
+        self.right = self.add_hitbox(
+            Hitbox(owner, 40, 50, (25, -5), damage=7, kbx=10, kby=10, angle=80, stun=14)
+        )
+        self.left = self.add_hitbox(
+            Hitbox(
+                owner, 40, 50, (-25, -5), damage=7, kbx=10, kby=10, angle=80, stun=14
+            )
+        )
+        self.left.already_hit = (
+            self.right.already_hit
+        )  # the same set, so someone standing in the middle is only hit once
 
     def _restore_player_sprite(self):
         if self._player_sprite_state is not None:
-            self.owner._costumes, self.owner.name, self.owner.costume = self._player_sprite_state
+            self.owner._costumes, self.owner.name, self.owner.costume = (
+                self._player_sprite_state
+            )
             self._player_sprite_state = None
 
     def cancel(self):
@@ -1074,7 +1349,9 @@ class GroundSlam(Move):
         if self.state == "slam":
             self.fall_frames += 1
             o.y_velocity = 16
-            if o.coyote_time == COYOTE_TIME or self.fall_frames > 120:   # landed (or safety timeout)
+            if (
+                o.coyote_time == COYOTE_TIME or self.fall_frames > 120
+            ):  # landed (or safety timeout)
                 self.state, self.timer = "startup", 5
             return
 
@@ -1104,40 +1381,71 @@ class GroundSlam(Move):
             else:
                 o.direction = 90 if self.facing > 0 else 270
 
-        self.right.place(o.x, o.y, 1)          # facing 1 for both: the offsets already put them on opposite sides...
+        self.right.place(
+            o.x, o.y, 1
+        )  # facing 1 for both: the offsets already put them on opposite sides...
         self.left.place(o.x, o.y, 1)
-        self.right.check(targets, 1)           # ...and this makes each one knock its victims AWAY from Ven
+        self.right.check(
+            targets, 1
+        )  # ...and this makes each one knock its victims AWAY from Ven
         self.left.check(targets, -1)
 
-#==========================================================
+
+# ==========================================================
 # CHARACTER: VEN
-#==========================================================
+# ==========================================================
+
 
 class Ven(Player):
-
     sprite_name = "ven_idle"
     preview = "ven_idle"
     title = "Ven"
     blurb = "Gunslinger. Rifle shots and ammo-based specials."
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
         self.special_ammo = 2
 
     MAX_AMMO = 2
 
-    def make_hud(self, x, y):             # one small box per bullet
+    def make_hud(self, x, y):  # one small box per bullet
         colour = PLAYER_COLOURS[self.slot]
-        self.hud_sprites = [Box(14, 28, colour, x - 15 + i * 30, y, border=2, border_colour="black", radius=3)
-                            for i in range(self.MAX_AMMO)]
+        self.hud_sprites = [
+            Box(
+                14,
+                28,
+                colour,
+                x - 15 + i * 30,
+                y,
+                border=2,
+                border_colour="black",
+                radius=3,
+            )
+            for i in range(self.MAX_AMMO)
+        ]
 
-    def update_hud(self):                 # solid while he has the bullet, faded once it's spent
+    def update_hud(self):  # solid while he has the bullet, faded once it's spent
         for i, bullet in enumerate(self.hud_sprites):
             bullet.alpha = 255 if i < self.special_ammo else 40
 
     def handle_movement(self, currentLevel):
         grounded = self.coyote_time == COYOTE_TIME
-        if grounded: self.special_ammo = 2
+        if grounded:
+            self.special_ammo = 2
         return super().handle_movement(currentLevel)
 
     def reset_state(self):
@@ -1158,7 +1466,7 @@ class Ven(Player):
         side = self.held("left") or self.held("right")
         up = self.held("up")
         if heavy:
-            if self.special_ammo > 0:                  # every heavy costs a bullet
+            if self.special_ammo > 0:  # every heavy costs a bullet
                 if down:
                     self.rifle_shot()
                 elif up:
@@ -1169,8 +1477,10 @@ class Ven(Player):
                     self.triple_shot()
         else:
             if down:
-                if grounded: self.Breaker()
-                else:        self.ground_slam()
+                if grounded:
+                    self.Breaker()
+                else:
+                    self.ground_slam()
             elif up:
                 self.Volley()
             elif side:
@@ -1180,88 +1490,279 @@ class Ven(Player):
                 if not self.try_riposte(targets):
                     self.Punch()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
     def blast_bouncer(self):
         self.start_attack(BlastBouncer(self, sprite_name="ven_blast_bouncer"))
 
     def rifle_shot(self):
-        self.start_attack(Attack(self, width=1000, height=10, offset=(500, 3), startup=14, active=4, recovery=10,
-                                 damage=10, knockbackx=13, knockbacky=3, angle=10, stun=14,
-                                 sprite_name="ven_rifle_shot", sprite_frames=28))
+        self.start_attack(
+            Attack(
+                self,
+                width=1000,
+                height=10,
+                offset=(500, 3),
+                startup=14,
+                active=4,
+                recovery=10,
+                damage=10,
+                knockbackx=13,
+                knockbacky=3,
+                angle=10,
+                stun=14,
+                sprite_name="ven_rifle_shot",
+                sprite_frames=28,
+            )
+        )
         self.special_ammo -= 1
 
-    def throw_stone(self):                # (no longer on any input, side + heavy is the back blast now. Kept in case you want it elsewhere)
+    def throw_stone(
+        self,
+    ):  # (no longer on any input, side + heavy is the back blast now. Kept in case you want it elsewhere)
         # Inverse knockback: victims are dragged TOWARDS Rend instead of away
         def fire(owner):
-            stone = Hitbox(owner, 14, 14, (0, 0), damage=3, kbx=6, kby=4, angle=15, stun=8, mode="pull")
-            Projectile(owner.x + 20 * owner.facing, owner.y, owner.facing, speed=12, lifetime=45, hitbox=stone)
-        # active=0 means the move itself never hits, it only spawns the stone
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=6, active=0, recovery=12,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            stone = Hitbox(
+                owner,
+                14,
+                14,
+                (0, 0),
+                damage=3,
+                kbx=6,
+                kby=4,
+                angle=15,
+                stun=8,
+                mode="pull",
+            )
+            Projectile(
+                owner.x + 20 * owner.facing,
+                owner.y,
+                owner.facing,
+                speed=12,
+                lifetime=45,
+                hitbox=stone,
+            )
 
-    def triple_shot(self):                # neutral + heavy: three bullets in a fan, one up, one straight, one down (15 degrees apart)
+        # active=0 means the move itself never hits, it only spawns the stone
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=6,
+                active=0,
+                recovery=12,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def triple_shot(
+        self,
+    ):  # neutral + heavy: three bullets in a fan, one up, one straight, one down (15 degrees apart)
         def fire(owner):
             for fan in (15, 0, -15):
-                bullet = Hitbox(owner, 12, 12, (0, 0), damage=4, kbx=7, kby=4, angle=15 + fan, stun=8)
-                Projectile(owner.x + 22 * owner.facing, owner.y - 3, owner.facing, speed=14, lifetime=40, hitbox=bullet, angle=fan)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=10, active=0, recovery=16,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire,
-                                 pose_sprite_name="ven_triple_shot", pose_frames=16))
+                bullet = Hitbox(
+                    owner,
+                    12,
+                    12,
+                    (0, 0),
+                    damage=4,
+                    kbx=7,
+                    kby=4,
+                    angle=15 + fan,
+                    stun=8,
+                )
+                Projectile(
+                    owner.x + 22 * owner.facing,
+                    owner.y - 3,
+                    owner.facing,
+                    speed=14,
+                    lifetime=40,
+                    hitbox=bullet,
+                    angle=fan,
+                )
+
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=10,
+                active=0,
+                recovery=16,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+                pose_sprite_name="ven_triple_shot",
+                pose_frames=16,
+            )
+        )
         self.special_ammo -= 1
 
-    def back_blast(self):                 # side + heavy: fire behind you and launch yourself the other way, fairly hard and fairly flat
+    def back_blast(
+        self,
+    ):  # side + heavy: fire behind you and launch yourself the other way, fairly hard and fairly flat
         def launch(owner):
             owner.x_velocity = -11 * owner.facing
             owner.y_velocity = -3
-            owner.NoGravTimer = 8                         # a few frames of no gravity keeps the launch sideways
-            Particles.burst(owner.x, owner.y, count=10, colour=[(220, 220, 220), (255, 200, 80)],
-                            direction=90 if owner.facing > 0 else 270, spread=40, speed=(4, 9),
-                            life=(8, 16), size=(2, 4), gravity=0, drag=0.9)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=4, active=0, recovery=14,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=launch,
-                                 sprite_name="ven_back_blast", sprite_frames=22))
+            owner.NoGravTimer = (
+                8  # a few frames of no gravity keeps the launch sideways
+            )
+            Particles.burst(
+                owner.x,
+                owner.y,
+                count=10,
+                colour=[(220, 220, 220), (255, 200, 80)],
+                direction=90 if owner.facing > 0 else 270,
+                spread=40,
+                speed=(4, 9),
+                life=(8, 16),
+                size=(2, 4),
+                gravity=0,
+                drag=0.9,
+            )
+
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=4,
+                active=0,
+                recovery=14,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=launch,
+                sprite_name="ven_back_blast",
+                sprite_frames=22,
+            )
+        )
         self.special_ammo -= 1
 
-    #---------------- LIGHT ----------------
+    # ---------------- LIGHT ----------------
 
-    def ground_slam(self):                # down + light (in the air): slam down, then a hit on both sides when you land
+    def ground_slam(
+        self,
+    ):  # down + light (in the air): slam down, then a hit on both sides when you land
         self.start_attack(GroundSlam(self, sprite_name="ven_ground_slam"))
 
-    def Breaker(self):    # down + light (grounded): Close Range High Damage High Stun Attack
-        self.start_attack(Attack(self, width=20, height=20, offset=(25, -5), startup=8, active=4, recovery=17,
-                                 damage=20, knockbackx=2, knockbacky=6, angle=80, stun=40,
-                                 sprite_name="ven_breaker", sprite_frames=29))
+    def Breaker(
+        self,
+    ):  # down + light (grounded): Close Range High Damage High Stun Attack
+        self.start_attack(
+            Attack(
+                self,
+                width=20,
+                height=20,
+                offset=(25, -5),
+                startup=8,
+                active=4,
+                recovery=17,
+                damage=20,
+                knockbackx=2,
+                knockbacky=6,
+                angle=80,
+                stun=40,
+                sprite_name="ven_breaker",
+                sprite_frames=29,
+            )
+        )
 
     def Blast(self):  # side + light: Simple Sideways Hit, Fairly Verical
-        self.start_attack(Attack(self, width=45, height=60, offset=(30, 0), startup=3, active=4, recovery=8,
-                                 damage=5, knockbackx=11, knockbacky=7, angle=5, stun=10,
-                                 sprite_name="ven_blast"))
+        self.start_attack(
+            Attack(
+                self,
+                width=45,
+                height=60,
+                offset=(30, 0),
+                startup=3,
+                active=4,
+                recovery=8,
+                damage=5,
+                knockbackx=11,
+                knockbacky=7,
+                angle=5,
+                stun=10,
+                sprite_name="ven_blast",
+            )
+        )
 
-    def Punch(self):   # neutral + light: Punch the enemy.
-        self.start_attack(Attack(self, width=60, height=40, offset=(40, 0), startup=3, active=4, recovery=2,
-                                 damage=3, knockbackx=9, knockbacky=9, angle=25, stun=10,
-                                 sprite_name="ven_punch"))
+    def Punch(self):  # neutral + light: Punch the enemy.
+        self.start_attack(
+            Attack(
+                self,
+                width=60,
+                height=40,
+                offset=(40, 0),
+                startup=3,
+                active=4,
+                recovery=2,
+                damage=3,
+                knockbackx=9,
+                knockbacky=9,
+                angle=25,
+                stun=10,
+                sprite_name="ven_punch",
+            )
+        )
 
-    def Volley(self):   # up + light: upward blast, launches heavily upward
-        self.start_attack(Attack(self, width=70, height=65, offset=(0, -25), startup=4, active=4, recovery=9,
-                                 damage=5, knockbackx=5, knockbacky=11, angle=90, stun=12,
-                                 sprite_name="ven_volley", sprite_frames=23))
+    def Volley(self):  # up + light: upward blast, launches heavily upward
+        self.start_attack(
+            Attack(
+                self,
+                width=70,
+                height=65,
+                offset=(0, -25),
+                startup=4,
+                active=4,
+                recovery=9,
+                damage=5,
+                knockbackx=5,
+                knockbacky=11,
+                angle=90,
+                stun=12,
+                sprite_name="ven_volley",
+                sprite_frames=23,
+            )
+        )
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: REND - special moves (multi-stage, so they get their own classes)
-#==========================================================
+# ==========================================================
+
 
 class FrenzyDive(Move):
     """Frenzy Dive: rise with an upward hit, then slam straight down until you touch the floor.
     If the slam connects with a *person*, Rend is thrown back and up slightly while the victim is spiked."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 6
         self.fall_frames = 0
-        self.rise = self.add_hitbox(Hitbox(owner, 60, 100, (10, -25), damage=4, kbx=9, kby=10, angle=80, stun=12))
-        self.dive = self.add_hitbox(Hitbox(owner, 100, 50, (20, 25), damage=9, kbx=12, kby=25, angle=-75, stun=20))
+        self.rise = self.add_hitbox(
+            Hitbox(
+                owner, 60, 100, (10, -25), damage=4, kbx=9, kby=10, angle=80, stun=12
+            )
+        )
+        self.dive = self.add_hitbox(
+            Hitbox(
+                owner, 100, 50, (20, 25), damage=9, kbx=12, kby=25, angle=-75, stun=20
+            )
+        )
 
     def update(self, targets):
         o = self.owner
@@ -1272,7 +1773,7 @@ class FrenzyDive(Move):
         if self.state == "startup":
             if self.timer <= 0:
                 self.state, self.timer = "rise", 12
-                o.NoGravTimer = 12                      # clean, controlled ascent
+                o.NoGravTimer = 12  # clean, controlled ascent
                 o.y_velocity = -17
                 o.x_velocity = 5 * self.facing
                 self.rise.set_active(True)
@@ -1295,7 +1796,9 @@ class FrenzyDive(Move):
                 o.NoGravTimer = 0
                 self.end(recovery=10)
                 return
-            if o.coyote_time == COYOTE_TIME or self.fall_frames > 120:   # landed (or safety timeout)
+            if (
+                o.coyote_time == COYOTE_TIME or self.fall_frames > 120
+            ):  # landed (or safety timeout)
                 self.dive.set_active(False)
                 self.state, self.timer = "recovery", 12
 
@@ -1307,6 +1810,7 @@ class FrenzyDive(Move):
 class Pierce(Move):
     """Pierce: spike below and in front of the player. Hits things on the same level, mostly things a bit below.
     aerial=True slams the owner to the ground first, and the spike only starts once they land."""
+
     def __init__(self, owner, aerial=False):
         super().__init__(owner)
         self.fall_frames = 0
@@ -1315,7 +1819,11 @@ class Pierce(Move):
             owner.x_velocity = 0
         else:
             self.state, self.timer = "startup", 10
-        self.hitbox = self.add_hitbox(Hitbox(owner, 100, 50, (35, 20), damage=10, kbx=10, kby=10, angle=60, stun=14))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=10, angle=60, stun=14
+            )
+        )
 
     def update(self, targets):
         o = self.owner
@@ -1323,7 +1831,9 @@ class Pierce(Move):
         if self.state == "slam":
             self.fall_frames += 1
             o.y_velocity = 16
-            if o.coyote_time == COYOTE_TIME or self.fall_frames > 120:   # landed (or safety timeout)
+            if (
+                o.coyote_time == COYOTE_TIME or self.fall_frames > 120
+            ):  # landed (or safety timeout)
                 self.state, self.timer = "startup", 6
             return
 
@@ -1346,7 +1856,8 @@ class Consume(Move):
     """Consume: stand still and charge power (capped). Press heavy again to STORE the charge, or get hit and it's lost.
     Pressing neutral+heavy while a charge is stored (release=True) detonates it around Rend in every direction.
     The longer it was charged, the bigger, stronger and stunnier the burst."""
-    MAX_CHARGE = 120               # frames (1.5 seconds at 60fps)
+
+    MAX_CHARGE = 120  # frames (1.5 seconds at 60fps)
 
     def __init__(self, owner, release=False):
         super().__init__(owner)
@@ -1355,12 +1866,23 @@ class Consume(Move):
         if release:
             self.charge = owner.stored_charge
             owner.stored_charge = 0
-            power = self.charge / self.MAX_CHARGE          # 0.0 -> 1.0
+            power = self.charge / self.MAX_CHARGE  # 0.0 -> 1.0
             size = int(80 + 160 * power)
             kb = 6 + 12 * power
-            self.hitbox = self.add_hitbox(Hitbox(owner, size, size, (0, 0),
-                                                 damage=4 + 12 * power, kbx=kb, kby=kb, angle=0,
-                                                 stun=int(10 + 20 * power), mode="radial"))
+            self.hitbox = self.add_hitbox(
+                Hitbox(
+                    owner,
+                    size,
+                    size,
+                    (0, 0),
+                    damage=4 + 12 * power,
+                    kbx=kb,
+                    kby=kb,
+                    angle=0,
+                    stun=int(10 + 20 * power),
+                    mode="radial",
+                )
+            )
             self.state, self.timer = "windup", 5
         else:
             self.state, self.timer = "charge", 0
@@ -1391,35 +1913,67 @@ class Consume(Move):
         self.hitbox.place(o.x, o.y, self.facing)
         self.hitbox.check(targets, self.facing)
 
-#==========================================================
+
+# ==========================================================
 # CHARACTER: REND
-#==========================================================
+# ==========================================================
+
 
 class Rend(Player):
-
     title = "Rend"
     blurb = "Cursed Swordsman"
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
-        self.stored_charge = 0        # Consume charge waiting to be released (in frames)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
+        self.stored_charge = 0  # Consume charge waiting to be released (in frames)
 
     BAR_WIDTH = 100
 
-    def make_hud(self, x, y):             # a bar showing the charge Consume has stored
+    def make_hud(self, x, y):  # a bar showing the charge Consume has stored
         self.bar_left = x - self.BAR_WIDTH / 2
-        back = Box(self.BAR_WIDTH, 10, "black", x, y, alpha=120, border=2, border_colour="black")
-        self.fill = Box(1, 10, PLAYER_COLOURS[self.slot], self.bar_left, y)      # made after `back`, so it draws on top
+        back = Box(
+            self.BAR_WIDTH,
+            10,
+            "black",
+            x,
+            y,
+            alpha=120,
+            border=2,
+            border_colour="black",
+        )
+        self.fill = Box(
+            1, 10, PLAYER_COLOURS[self.slot], self.bar_left, y
+        )  # made after `back`, so it draws on top
         self.hud_sprites = [back, self.fill]
 
     def update_hud(self):
         move = self.current_attack
         charging = isinstance(move, Consume) and move.state == "charge"
-        charge = move.charge if charging else self.stored_charge      # live while charging, then the stored amount once it's locked in
-        self.fill.alpha = 140 if charging else 255                     # slightly see-through until it's stored
+        charge = (
+            move.charge if charging else self.stored_charge
+        )  # live while charging, then the stored amount once it's locked in
+        self.fill.alpha = (
+            140 if charging else 255
+        )  # slightly see-through until it's stored
         width = max(1, self.BAR_WIDTH * charge / Consume.MAX_CHARGE)
         self.fill.width = width
-        self.fill.x = self.bar_left + width / 2       # sprites sit by their centre, so slide it to keep the left edge still
+        self.fill.x = (
+            self.bar_left + width / 2
+        )  # sprites sit by their centre, so slide it to keep the left edge still
 
     def reset_state(self):
         super().reset_state()
@@ -1450,8 +2004,10 @@ class Rend(Player):
                 self.consume()
         else:
             if down:
-                if grounded: self.jab()
-                else:        self.pogo()
+                if grounded:
+                    self.jab()
+                else:
+                    self.pogo()
             elif up:
                 self.poke()
             elif side:
@@ -1461,7 +2017,7 @@ class Rend(Player):
                 if not self.try_riposte(targets):
                     self.stab()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
     def frenzy_dive(self):
         self.start_attack(FrenzyDive(self))
@@ -1476,52 +2032,168 @@ class Rend(Player):
     def throw_stone(self):
         # Inverse knockback: victims are dragged TOWARDS Rend instead of away
         def fire(owner):
-            stone = Hitbox(owner, 14, 14, (0, 0), damage=3, kbx=6, kby=4, angle=15, stun=8, mode="pull")
-            Projectile(owner.x + 20 * owner.facing, owner.y, owner.facing, speed=12, lifetime=45, hitbox=stone)
+            stone = Hitbox(
+                owner,
+                14,
+                14,
+                (0, 0),
+                damage=3,
+                kbx=6,
+                kby=4,
+                angle=15,
+                stun=8,
+                mode="pull",
+            )
+            Projectile(
+                owner.x + 20 * owner.facing,
+                owner.y,
+                owner.facing,
+                speed=12,
+                lifetime=45,
+                hitbox=stone,
+            )
+
         # active=0 means the move itself never hits, it only spawns the stone
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=6, active=0, recovery=12,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=6,
+                active=0,
+                recovery=12,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    #---------------- LIGHT ----------------
+    # ---------------- LIGHT ----------------
 
-    def jab(self):    # down + light (grounded): slow-ish, close range, launches almost straight up
-        self.start_attack(Attack(self, width=40, height=50, offset=(25, -5), startup=8, active=4, recovery=10,
-                                 damage=7, knockbackx=10, knockbacky=10, angle=80, stun=14))
+    def jab(
+        self,
+    ):  # down + light (grounded): slow-ish, close range, launches almost straight up
+        self.start_attack(
+            Attack(
+                self,
+                width=40,
+                height=50,
+                offset=(25, -5),
+                startup=8,
+                active=4,
+                recovery=10,
+                damage=7,
+                knockbackx=10,
+                knockbacky=10,
+                angle=80,
+                stun=14,
+            )
+        )
 
     def slash(self):  # side + light: simple sideways hit, slightly up
-        self.start_attack(Attack(self, width=60, height=40, offset=(40, 0), startup=3, active=4, recovery=8,
-                                 damage=5, knockbackx=11, knockbacky=7, angle=25, stun=10))
+        self.start_attack(
+            Attack(
+                self,
+                width=60,
+                height=40,
+                offset=(40, 0),
+                startup=3,
+                active=4,
+                recovery=8,
+                damage=5,
+                knockbackx=11,
+                knockbacky=7,
+                angle=25,
+                stun=10,
+            )
+        )
 
-    def stab(self):   # neutral + light: slash, but angled further up and +1 damage
-        self.start_attack(Attack(self, width=60, height=40, offset=(40, 0), startup=3, active=4, recovery=2,
-                                 damage=6, knockbackx=9, knockbacky=9, angle=55, stun=10))
+    def stab(self):  # neutral + light: slash, but angled further up and +1 damage
+        self.start_attack(
+            Attack(
+                self,
+                width=60,
+                height=40,
+                offset=(40, 0),
+                startup=3,
+                active=4,
+                recovery=2,
+                damage=6,
+                knockbackx=9,
+                knockbacky=9,
+                angle=55,
+                stun=10,
+            )
+        )
 
-    def poke(self):   # up + light: upward slash, launches upward
-        self.start_attack(Attack(self, width=45, height=70, offset=(15, -35), startup=4, active=4, recovery=9,
-                                 damage=5, knockbackx=11, knockbacky=11, angle=90, stun=12))
+    def poke(self):  # up + light: upward slash, launches upward
+        self.start_attack(
+            Attack(
+                self,
+                width=45,
+                height=70,
+                offset=(15, -35),
+                startup=4,
+                active=4,
+                recovery=9,
+                damage=5,
+                knockbackx=11,
+                knockbacky=11,
+                angle=90,
+                stun=12,
+            )
+        )
 
-    def pogo(self):   # down + light (aerial): downward slash that bounces Rend upward if it hits someone
+    def pogo(
+        self,
+    ):  # down + light (aerial): downward slash that bounces Rend upward if it hits someone
         def bounce(owner):
             owner.y_velocity = -10
-        self.start_attack(Attack(self, width=40, height=45, offset=(0, 28), startup=3, active=10, recovery=8,
-                                 damage=4, knockbackx=6, knockbacky=6, angle=-80, stun=10, on_connect=bounce))
-#==========================================================
+
+        self.start_attack(
+            Attack(
+                self,
+                width=40,
+                height=45,
+                offset=(0, 28),
+                startup=3,
+                active=10,
+                recovery=8,
+                damage=4,
+                knockbackx=6,
+                knockbacky=6,
+                angle=-80,
+                stun=10,
+                on_connect=bounce,
+            )
+        )
+
+
+# ==========================================================
 # CHARACTER: CLEANING LADY - special moves (multi-stage, so they get their own classes)
-#==========================================================
+# ==========================================================
+
 
 class Lunge(Move):
     """Mop Lunge: hang in place, dash a short way with a high-stun hit, then a LONG recovery where you just fall.
     Works on the ground too, but it's at its most dangerous (and most punishable) in the air."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 14
-        self.hitbox = self.add_hitbox(Hitbox(owner, 50, 44, (24, 0), damage=7, kbx=5, kby=4, angle=15, stun=50))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 50, 44, (24, 0), damage=7, kbx=5, kby=4, angle=15, stun=50)
+        )
 
     def update(self, targets):
         o = self.owner
         self.timer -= 1
 
-        if self.state == "startup":                       # stall: no gravity, no speed
+        if self.state == "startup":  # stall: no gravity, no speed
             o.x_velocity = 0
             o.y_velocity = 0
             o.NoGravTimer = 2
@@ -1529,7 +2201,7 @@ class Lunge(Move):
                 self.state, self.timer = "dash", 30
                 self.hitbox.set_active(True)
 
-        elif self.state == "dash":                        # short, flat, fast
+        elif self.state == "dash":  # short, flat, fast
             o.x_velocity = 13 * self.facing
             o.y_velocity = 0
             o.NoGravTimer = 2
@@ -1538,7 +2210,7 @@ class Lunge(Move):
                 self.hitbox.set_active(False)
                 o.x_velocity = 3 * self.facing
 
-        elif self.state == "recovery":                    # gravity is back, and so is nothing else
+        elif self.state == "recovery":  # gravity is back, and so is nothing else
             if self.timer <= 0:
                 self.end()
                 return
@@ -1549,6 +2221,7 @@ class Lunge(Move):
 
 class PoleGrapple(Move):
     """Throw a pole straight up. If it hits someone, you are pulled swiftly to where they are."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 8
@@ -1564,15 +2237,27 @@ class PoleGrapple(Move):
         if self.state == "startup":
             self.timer -= 1
             if self.timer <= 0:
-                pole = Hitbox(o, 40, 70, (0, 0), damage=5, kbx=1, kby=3, angle=90, stun=24)
+                pole = Hitbox(
+                    o, 40, 70, (0, 0), damage=5, kbx=1, kby=3, angle=90, stun=24
+                )
                 pole.on_hit = self._connected
-                self.projectile = Projectile(o.x + 8 * self.facing, o.y - 45, self.facing, speed=30, lifetime=16, hitbox=pole, angle=90)
+                self.projectile = Projectile(
+                    o.x + 8 * self.facing,
+                    o.y - 45,
+                    self.facing,
+                    speed=30,
+                    lifetime=16,
+                    hitbox=pole,
+                    angle=90,
+                )
                 self.state = "flight"
 
         elif self.state == "flight":
             if self.target is not None:
                 self.state, self.timer = "pull", 22
-            elif self.projectile not in projectiles:      # it flew off without hitting anyone
+            elif (
+                self.projectile not in projectiles
+            ):  # it flew off without hitting anyone
                 # A miss still gives Cleaning Lady a small upward pull toward the pole's tip.
                 self.state, self.timer = "miss_pull", 14
 
@@ -1611,35 +2296,57 @@ class PoleGrapple(Move):
                 self.end()
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: CLEANING LADY
-#==========================================================
+# ==========================================================
+
 
 class CleaningLady(Player):
-
     title = "Cleaning Lady"
     blurb = "Long poles, a squirt bottle, and a trash bag that fills as she fights."
 
-    TRASH_MAX = 100              # how much trash fills the bag
-    TRASH_PER_DAMAGE = 3      # every point of damage she deals adds this much trash (so a full bag takes a while)
+    TRASH_MAX = 100  # how much trash fills the bag
+    TRASH_PER_DAMAGE = 3  # every point of damage she deals adds this much trash (so a full bag takes a while)
     BAR_WIDTH = 100
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
         self.trash = 0
-        self.no_trash_timer = 0      # frames after emptying the bag where hits don't fill it straight back up
-        self.deny_timer = 0          # flashes the bar when you try to empty a bag that isn't full
+        self.no_trash_timer = (
+            0  # frames after emptying the bag where hits don't fill it straight back up
+        )
+        self.deny_timer = (
+            0  # flashes the bar when you try to empty a bag that isn't full
+        )
         self.hud_tick = 0
 
-    #---------------- passive: the trash bag ----------------
+    # ---------------- passive: the trash bag ----------------
 
     def on_dealt_hit(self, damage, target):
         if self.no_trash_timer == 0:
-            self.trash = min(self.TRASH_MAX, self.trash + damage * self.TRASH_PER_DAMAGE)
+            self.trash = min(
+                self.TRASH_MAX, self.trash + damage * self.TRASH_PER_DAMAGE
+            )
 
     def handle_movement(self, currentLevel):
-        if self.no_trash_timer > 0: self.no_trash_timer -= 1
-        if self.deny_timer > 0: self.deny_timer -= 1
+        if self.no_trash_timer > 0:
+            self.no_trash_timer -= 1
+        if self.deny_timer > 0:
+            self.deny_timer -= 1
         return super().handle_movement(currentLevel)
 
     def reset_state(self):
@@ -1648,9 +2355,20 @@ class CleaningLady(Player):
 
     def make_hud(self, x, y):
         self.bar_left = x - self.BAR_WIDTH / 2
-        back = Box(self.BAR_WIDTH, 10, "black", x, y, alpha=120, border=2, border_colour="black")
+        back = Box(
+            self.BAR_WIDTH,
+            10,
+            "black",
+            x,
+            y,
+            alpha=120,
+            border=2,
+            border_colour="black",
+        )
         self.fill = Box(1, 10, (140, 105, 60), self.bar_left, y)
-        self.label = Text("TRASH BAG", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2)
+        self.label = Text(
+            "TRASH BAG", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2
+        )
         self.hud_sprites = [back, self.fill, self.label]
 
     def update_hud(self):
@@ -1660,15 +2378,18 @@ class CleaningLady(Player):
         self.fill.width = width
         self.fill.x = self.bar_left + width / 2
         if self.deny_timer > 0:
-            self.fill.colour, self.fill.alpha = (230, 60, 60), 255          # red flash: "not full yet!"
+            self.fill.colour, self.fill.alpha = (
+                (230, 60, 60),
+                255,
+            )  # red flash: "not full yet!"
         elif full:
-            self.fill.colour = (255, 210, 70)                                # gold, and pulsing
+            self.fill.colour = (255, 210, 70)  # gold, and pulsing
             self.fill.alpha = 255 if (self.hud_tick // 8) % 2 else 150
         else:
             self.fill.colour, self.fill.alpha = (140, 105, 60), 255
         self.label.text = "FULL!  DOWN + HEAVY" if full else "TRASH BAG"
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -1695,8 +2416,10 @@ class CleaningLady(Player):
                 self.squirt()
         else:
             if down:
-                if grounded: self.soap()
-                else:        self.stick_down()
+                if grounded:
+                    self.soap()
+                else:
+                    self.stick_down()
             elif up:
                 self.pole_up()
             elif side:
@@ -1706,105 +2429,305 @@ class CleaningLady(Player):
                 if not self.try_riposte(targets):
                     self.sweep_dash()
 
-    #---------------- sprays (shared by the squirt bottle and the trash bag) ----------------
+    # ---------------- sprays (shared by the squirt bottle and the trash bag) ----------------
 
     def spray(self, owner, angles, speed, lifetime, gravity, damage, kbx, kby, stun):
         """One little projectile per angle. speed is a (min, max) pair so no two droplets are quite the same."""
         for fan in angles:
-            drop = Hitbox(owner, 10, 10, (0, 0), damage=damage, kbx=kbx, kby=kby, angle=30, stun=stun)
-            Projectile(owner.x + 18 * owner.facing, owner.y - 2, owner.facing,
-                       speed=speed[0] + sim_rng.random() * (speed[1] - speed[0]), lifetime=lifetime,
-                       hitbox=drop, angle=fan, gravity=gravity)
+            drop = Hitbox(
+                owner,
+                10,
+                10,
+                (0, 0),
+                damage=damage,
+                kbx=kbx,
+                kby=kby,
+                angle=30,
+                stun=stun,
+            )
+            Projectile(
+                owner.x + 18 * owner.facing,
+                owner.y - 2,
+                owner.facing,
+                speed=speed[0] + sim_rng.random() * (speed[1] - speed[0]),
+                lifetime=lifetime,
+                hitbox=drop,
+                angle=fan,
+                gravity=gravity,
+            )
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
-    def squirt(self):         # neutral + heavy: 7 small droplets, short range, they fall almost straight down
+    def squirt(
+        self,
+    ):  # neutral + heavy: 7 small droplets, short range, they fall almost straight down
         def fire(owner):
-            self.spray(owner, angles=[24, 16, 8, 0, -8, -16, -24], speed=(5, 7), lifetime=20, gravity=0.3,
-                       damage=2, kbx=3, kby=4, stun=6)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=8, active=0, recovery=22,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            self.spray(
+                owner,
+                angles=[24, 16, 8, 0, -8, -16, -24],
+                speed=(5, 7),
+                lifetime=20,
+                gravity=0.3,
+                damage=2,
+                kbx=3,
+                kby=4,
+                stun=6,
+            )
 
-    def lunge(self):          # side + heavy: the mop lunge (see Lunge)
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=8,
+                active=0,
+                recovery=22,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def lunge(self):  # side + heavy: the mop lunge (see Lunge)
         self.start_attack(Lunge(self))
 
-    def pole_grapple(self):   # up + heavy: throw a pole upward, get pulled to whoever it hits
+    def pole_grapple(
+        self,
+    ):  # up + heavy: throw a pole upward, get pulled to whoever it hits
         self.start_attack(PoleGrapple(self))
 
-    def trash_bag(self):      # down + heavy: only works with a FULL bag. A much bigger squirt: 10 droplets, further, much harder
+    def trash_bag(
+        self,
+    ):  # down + heavy: only works with a FULL bag. A much bigger squirt: 10 droplets, further, much harder
         if self.trash < self.TRASH_MAX:
             self.deny_timer = 20
             return
+
         def fire(owner):
             owner.trash = 0
-            owner.no_trash_timer = 60                    # so the burst's own hits don't instantly refill the bag
-            self.spray(owner, angles=[-20 + i * 70 / 9 for i in range(10)], speed=(9, 12), lifetime=40, gravity=0.12,
-                       damage=20, kbx=17, kby=8, stun=14)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=14, active=0, recovery=30,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            owner.no_trash_timer = (
+                60  # so the burst's own hits don't instantly refill the bag
+            )
+            self.spray(
+                owner,
+                angles=[-20 + i * 70 / 9 for i in range(10)],
+                speed=(9, 12),
+                lifetime=40,
+                gravity=0.12,
+                damage=20,
+                kbx=17,
+                kby=8,
+                stun=14,
+            )
 
-    #---------------- LIGHT ----------------
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=14,
+                active=0,
+                recovery=30,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    def pole_side(self):      # side + light: a long thin pole straight out
-        self.start_attack(Attack(self, width=110, height=12, offset=(64, 0), startup=7, active=4, recovery=7,
-                                 damage=6, knockbackx=10, knockbacky=6, angle=20, stun=12))
+    # ---------------- LIGHT ----------------
 
-    def pole_up(self):        # up + light: a long thin pole directly above her (no sideways offset)
-        self.start_attack(Attack(self, width=12, height=130, offset=(0, -68), startup=7, active=4, recovery=7,
-                                 damage=6, knockbackx=4, knockbacky=12, angle=90, stun=12))
+    def pole_side(self):  # side + light: a long thin pole straight out
+        self.start_attack(
+            Attack(
+                self,
+                width=110,
+                height=12,
+                offset=(64, 0),
+                startup=7,
+                active=4,
+                recovery=7,
+                damage=6,
+                knockbackx=10,
+                knockbacky=6,
+                angle=20,
+                stun=12,
+            )
+        )
 
-    def sweep_dash(self):     # neutral + light: step forward a little and swing a much shorter sweep
-        self.start_attack(Attack(self, width=34, height=34, offset=(26, 0), startup=4, active=4, recovery=8,
-                                 damage=4, knockbackx=8, knockbacky=7, angle=35, stun=9))
+    def pole_up(
+        self,
+    ):  # up + light: a long thin pole directly above her (no sideways offset)
+        self.start_attack(
+            Attack(
+                self,
+                width=12,
+                height=130,
+                offset=(0, -68),
+                startup=7,
+                active=4,
+                recovery=7,
+                damage=6,
+                knockbackx=4,
+                knockbacky=12,
+                angle=90,
+                stun=12,
+            )
+        )
+
+    def sweep_dash(
+        self,
+    ):  # neutral + light: step forward a little and swing a much shorter sweep
+        self.start_attack(
+            Attack(
+                self,
+                width=34,
+                height=34,
+                offset=(26, 0),
+                startup=4,
+                active=4,
+                recovery=8,
+                damage=4,
+                knockbackx=8,
+                knockbacky=7,
+                angle=35,
+                stun=9,
+            )
+        )
         self.x_velocity = 6 * self.facing
 
-    def soap(self):           # down + light (grounded): throw soap, very fast but weak
+    def soap(self):  # down + light (grounded): throw soap, very fast but weak
         def fire(owner):
-            bar = Hitbox(owner, 12, 12, (0, 0), damage=2, kbx=3, kby=3, angle=20, stun=6)
-            Projectile(owner.x + 18 * owner.facing, owner.y, owner.facing, speed=22, lifetime=28, hitbox=bar)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=8, active=0, recovery=14,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            bar = Hitbox(
+                owner, 12, 12, (0, 0), damage=2, kbx=3, kby=3, angle=20, stun=6
+            )
+            Projectile(
+                owner.x + 18 * owner.facing,
+                owner.y,
+                owner.facing,
+                speed=22,
+                lifetime=28,
+                hitbox=bar,
+            )
 
-    def stick_down(self):     # down + light (in the air): a stick thrust straight down
-        self.start_attack(Attack(self, width=12, height=90, offset=(0, 57), startup=7, active=6, recovery=12,
-                                 damage=6, knockbackx=3, knockbacky=10, angle=-75, stun=12))
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=8,
+                active=0,
+                recovery=14,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-#==========================================================
+    def stick_down(self):  # down + light (in the air): a stick thrust straight down
+        self.start_attack(
+            Attack(
+                self,
+                width=12,
+                height=90,
+                offset=(0, 57),
+                startup=7,
+                active=6,
+                recovery=12,
+                damage=6,
+                knockbackx=3,
+                knockbacky=10,
+                angle=-75,
+                stun=12,
+            )
+        )
+
+
+# ==========================================================
 # CHARACTER: CAP'N REX - the barrel, its effects, and special moves
-#==========================================================
+# ==========================================================
 
-BARREL_RESPAWN_SECONDS = 5        # how long the barrel takes to fall back in after it leaves the stage
+BARREL_RESPAWN_SECONDS = (
+    5  # how long the barrel takes to fall back in after it leaves the stage
+)
 
 
 class _NoReflect:
     """Goes in a hitbox's `projectile` slot when a parry should NOT reflect or stun anything (shockwaves)."""
+
     def reflect(self, parrier):
         pass
 
 
 class Shockwave:
     """Two flat hitboxes on the ground, one each side of a point. Everything it hits is thrown outwards AND upwards."""
+
     def __init__(self, owner, x, y, big):
         self.x, self.y = x, y
         if big:
             w, h, damage, kbx, kby, stun, self.life = 170, 56, 14, 13, 15, 24, 8
         else:
             w, h, damage, kbx, kby, stun, self.life = 70, 36, 5, 7, 8, 12, 6
-        off_y = 15 - h / 2                                    # sits on the floor, level with the bottom of the barrel
-        self.right = Hitbox(owner, w, h, (w / 2 - 10, off_y), damage=damage, kbx=kbx, kby=kby, angle=65, stun=stun)
-        self.left = Hitbox(owner, w, h, (-(w / 2 - 10), off_y), damage=damage, kbx=kbx, kby=kby, angle=65, stun=stun)
-        self.left.already_hit = self.right.already_hit        # someone standing in the middle is only hit once
+        off_y = 15 - h / 2  # sits on the floor, level with the bottom of the barrel
+        self.right = Hitbox(
+            owner,
+            w,
+            h,
+            (w / 2 - 10, off_y),
+            damage=damage,
+            kbx=kbx,
+            kby=kby,
+            angle=65,
+            stun=stun,
+        )
+        self.left = Hitbox(
+            owner,
+            w,
+            h,
+            (-(w / 2 - 10), off_y),
+            damage=damage,
+            kbx=kbx,
+            kby=kby,
+            angle=65,
+            stun=stun,
+        )
+        self.left.already_hit = (
+            self.right.already_hit
+        )  # someone standing in the middle is only hit once
         for hb in (self.right, self.left):
             hb.projectile = _NoReflect()
             hb.set_active(True)
         self.done = False
-        Particles.burst(x, y + 15, count=28 if big else 10, colour=[(210, 200, 180), (160, 150, 130)], direction=0, spread=150,
-                        speed=(2, 7 if big else 4), life=(10, 22), size=(2, 4), gravity=0.2)
+        Particles.burst(
+            x,
+            y + 15,
+            count=28 if big else 10,
+            colour=[(210, 200, 180), (160, 150, 130)],
+            direction=0,
+            spread=150,
+            speed=(2, 7 if big else 4),
+            life=(10, 22),
+            size=(2, 4),
+            gravity=0.2,
+        )
 
     def update(self, targets):
         self.right.place(self.x, self.y, 1)
         self.left.place(self.x, self.y, 1)
-        self.right.check(targets, 1)          # facing 1 / -1: each side knocks its victims AWAY from the middle
+        self.right.check(
+            targets, 1
+        )  # facing 1 / -1: each side knocks its victims AWAY from the middle
         self.left.check(targets, -1)
         self.life -= 1
         if self.life <= 0:
@@ -1819,44 +2742,70 @@ class Shockwave:
 class Barrel:
     """Rex's barrel. Nobody but Rex can touch it: enemy attacks only ever look at players, so they pass straight through.
     mode:  idle | jump | thrown | hop | slam | ship"""
+
     W, H = 26, 30
     GRAVITY = 0.4
 
     def __init__(self, owner, x, y):
         self.owner = owner
         self.spawn = (x, y)
-        colour = PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)]          # matches its player's colour
-        self.box = Box(self.W, self.H, colour, x, y, border=3, border_colour="black", radius=5, fixed=False)
+        colour = PLAYER_COLOURS[
+            (owner.slot or 0) % len(PLAYER_COLOURS)
+        ]  # matches its player's colour
+        self.box = Box(
+            self.W,
+            self.H,
+            colour,
+            x,
+            y,
+            border=3,
+            border_colour="black",
+            radius=5,
+            fixed=False,
+        )
         self.vx = self.vy = 0
         self.dir = 1
         self.mode = "idle"
         self.grounded = False
         self.held = False
-        self.jump_locked = False         # jumped while being carried: can't jump again until it has been thrown
-        self.up_locked = False           # caught it with the up special: can't up-special again until it has been thrown
+        self.jump_locked = False  # jumped while being carried: can't jump again until it has been thrown
+        self.up_locked = False  # caught it with the up special: can't up-special again until it has been thrown
         self.slam_big = False
         self.respawn_timer = 0
         self.timer_text = None
         self.waves = []
         # contact damage while it's flying around. projectile=self means a parry bounces the barrel back instead of stunning Rex
-        self.hit_jump = Hitbox(owner, 30, 34, (0, 0), damage=1, kbx=2, kby=3, angle=80, stun=4)
-        self.hit_throw = Hitbox(owner, 32, 36, (0, 0), damage=8, kbx=9, kby=7, angle=30, stun=14)
+        self.hit_jump = Hitbox(
+            owner, 30, 34, (0, 0), damage=1, kbx=2, kby=3, angle=80, stun=4
+        )
+        self.hit_throw = Hitbox(
+            owner, 32, 36, (0, 0), damage=8, kbx=9, kby=7, angle=30, stun=14
+        )
         self.hit_throw.on_hit = self._throw_connected
         for hb in (self.hit_jump, self.hit_throw):
             hb.projectile = self
 
-    #---------------- asking about it ----------------
+    # ---------------- asking about it ----------------
 
     def rect(self):
         return self.box._hitbox_rect()
 
     def can_grab(self):
-        return not self.held and self.respawn_timer == 0 and self.mode in ("idle", "jump", "thrown")
+        return (
+            not self.held
+            and self.respawn_timer == 0
+            and self.mode in ("idle", "jump", "thrown")
+        )
 
     def can_jump(self):
-        return not self.held and self.respawn_timer == 0 and self.mode == "idle" and self.grounded
+        return (
+            not self.held
+            and self.respawn_timer == 0
+            and self.mode == "idle"
+            and self.grounded
+        )
 
-    #---------------- things Rex can make it do ----------------
+    # ---------------- things Rex can make it do ----------------
 
     def grab(self):
         self.held = True
@@ -1865,8 +2814,8 @@ class Barrel:
 
     def release(self, vx=0, vy=0, mode="idle", direction=None):
         self.held = False
-        self.jump_locked = False         # leaving Rex's hands (thrown, dropped, slammed...) unlocks its jump...
-        self.up_locked = False           # ...and his up special
+        self.jump_locked = False  # leaving Rex's hands (thrown, dropped, slammed...) unlocks its jump...
+        self.up_locked = False  # ...and his up special
         self.vx, self.vy, self.mode = vx, vy, mode
         if direction is not None:
             self.dir = direction
@@ -1900,15 +2849,17 @@ class Barrel:
     def make_wave(self, big):
         self.waves.append(Shockwave(self.owner, self.box.x, self.box.y, big))
 
-    def reflect(self, parrier):                   # its hit was parried: it just bounces back, harmless
+    def reflect(self, parrier):  # its hit was parried: it just bounces back, harmless
         self.dir = -self.dir
         self.vx, self.vy, self.mode = 6 * self.dir, -6, "idle"
 
-    def _throw_connected(self, target):           # a thrown barrel stops dead when it hits someone
+    def _throw_connected(
+        self, target
+    ):  # a thrown barrel stops dead when it hits someone
         self.vx *= 0.2
         self.mode = "idle"
 
-    #---------------- every frame ----------------
+    # ---------------- every frame ----------------
 
     def update(self, targets):
         o = self.owner
@@ -1920,7 +2871,9 @@ class Barrel:
         if self.respawn_timer > 0:
             self._tick_respawn()
             return
-        if self.mode == "ship":                   # the Ship moves it around (but if that drags it fully into the ground, it's destroyed)
+        if (
+            self.mode == "ship"
+        ):  # the Ship moves it around (but if that drags it fully into the ground, it's destroyed)
             if self._buried():
                 self._fell_off(destroyed=True)
             return
@@ -1953,7 +2906,9 @@ class Barrel:
             self.vy = 22
         else:
             self.vy = min(self.vy + self.GRAVITY, 20)
-        if self.mode == "hop" and self.vy >= 0:   # reached the top of the hop: now slam it down
+        if (
+            self.mode == "hop" and self.vy >= 0
+        ):  # reached the top of the hop: now slam it down
             self.mode = "slam"
 
         b.x += self.vx
@@ -1985,13 +2940,27 @@ class Barrel:
     def _buried(self):
         """True if the barrel is completely inside solid terrain (it can't get out of there by itself)."""
         r = self.rect()
-        points = [(r.left + 2, r.top + 2), (r.right - 2, r.top + 2), (r.left + 2, r.bottom - 2), (r.right - 2, r.bottom - 2), r.center]
+        points = [
+            (r.left + 2, r.top + 2),
+            (r.right - 2, r.top + 2),
+            (r.left + 2, r.bottom - 2),
+            (r.right - 2, r.bottom - 2),
+            r.center,
+        ]
         return all(level.is_solid(x, y) for x, y in points)
 
     def _fell_off(self, destroyed=False):
-        if destroyed:                                  # a little puff of splinters where it was
-            Particles.burst(self.box.x, self.box.y, count=14, colour=[(120, 80, 45), (200, 160, 100)],
-                            speed=(2, 6), life=(12, 25), size=(2, 4), gravity=0.2)
+        if destroyed:  # a little puff of splinters where it was
+            Particles.burst(
+                self.box.x,
+                self.box.y,
+                count=14,
+                colour=[(120, 80, 45), (200, 160, 100)],
+                speed=(2, 6),
+                life=(12, 25),
+                size=(2, 4),
+                gravity=0.2,
+            )
         self.respawn_timer = BARREL_RESPAWN_SECONDS * Screen.fps
         self.box.visible = False
         self.vx = self.vy = 0
@@ -2003,14 +2972,25 @@ class Barrel:
     def _tick_respawn(self):
         self.respawn_timer -= 1
         if self.timer_text is None:
-            self.timer_text = Text("", 0, 36, 40, PLAYER_COLOURS[(self.owner.slot or 0) % len(PLAYER_COLOURS)], outline=3)
-        screen_x = self.spawn[0] - Stage.camera.x + Screen.width / 2          # where on screen it will drop in
+            self.timer_text = Text(
+                "",
+                0,
+                36,
+                40,
+                PLAYER_COLOURS[(self.owner.slot or 0) % len(PLAYER_COLOURS)],
+                outline=3,
+            )
+        screen_x = (
+            self.spawn[0] - Stage.camera.x + Screen.width / 2
+        )  # where on screen it will drop in
         self.timer_text.go_to(max(60, min(Screen.width - 60, screen_x)), 36)
         self.timer_text.text = f"BARREL  {self.respawn_timer / Screen.fps:.1f}"
         if self.respawn_timer <= 0:
             self.timer_text.delete()
             self.timer_text = None
-            self.box.go_to(self.spawn[0], max(48, Stage.camera.y - Screen.height / 2 + 10))     # from the top of the screen
+            self.box.go_to(
+                self.spawn[0], max(48, Stage.camera.y - Screen.height / 2 + 10)
+            )  # from the top of the screen
             self.box.visible = True
             self.vx = self.vy = 0
             self.mode = "idle"
@@ -2027,6 +3007,7 @@ class Barrel:
 
 class Ship:
     """A big projectile that sails across the whole screen at the height Rex launched it from. It can carry the barrel."""
+
     SPEED = 13
 
     def __init__(self, owner, y, direction, barrel=None):
@@ -2034,34 +3015,61 @@ class Ship:
         right = Stage.camera.x + Screen.width / 2
         start = left - 120 if direction > 0 else right + 120
         distance = Screen.width + 240
-        hull = Hitbox(owner, 170, 64, (0, 0), damage=10, kbx=17, kby=6, angle=20, stun=22)
-        self.projectile = Projectile(start, y, direction, speed=self.SPEED, lifetime=int(distance / self.SPEED) + 2,
-                                     hitbox=hull, pierce=True, ignore_tiles=True)
-        self.vis = Box(170, 56, (120, 80, 45), start, y, border=4,
-                       border_colour=PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)], radius=10, fixed=False)
+        hull = Hitbox(
+            owner, 170, 64, (0, 0), damage=10, kbx=17, kby=6, angle=20, stun=22
+        )
+        self.projectile = Projectile(
+            start,
+            y,
+            direction,
+            speed=self.SPEED,
+            lifetime=int(distance / self.SPEED) + 2,
+            hitbox=hull,
+            pierce=True,
+            ignore_tiles=True,
+        )
+        self.vis = Box(
+            170,
+            56,
+            (120, 80, 45),
+            start,
+            y,
+            border=4,
+            border_colour=PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)],
+            radius=10,
+            fixed=False,
+        )
         self.barrel = barrel
         self.done = False
 
     def _unload(self, p):
         b = self.barrel
         self.barrel = None
-        b.release(3 * p.facing, -4, "thrown", p.facing)       # hops off the ship, carrying a little of its momentum
+        b.release(
+            3 * p.facing, -4, "thrown", p.facing
+        )  # hops off the ship, carrying a little of its momentum
 
     def update(self, targets):
         p = self.projectile
-        if self.barrel is not None and self.barrel.respawn_timer > 0:      # it was destroyed on the way: nothing left to carry
+        if (
+            self.barrel is not None and self.barrel.respawn_timer > 0
+        ):  # it was destroyed on the way: nothing left to carry
             self.barrel = None
-        if p not in projectiles:                              # sailed off the end of the screen
+        if p not in projectiles:  # sailed off the end of the screen
             if self.barrel is not None:
                 self._unload(p)
             self.vis.delete()
             self.done = True
             return
-        lead = p.speed * p.facing                              # ships update before projectiles do, so draw it one step ahead to stay lined up
+        lead = (
+            p.speed * p.facing
+        )  # ships update before projectiles do, so draw it one step ahead to stay lined up
         self.vis.go_to(p.x + lead, p.y)
         if self.barrel is not None:
             self.barrel.box.go_to(p.x + lead, p.y - 45)
-            if (p.x - Stage.camera.x) * p.facing >= 0:        # reached the middle of the screen: the barrel gets off
+            if (
+                p.x - Stage.camera.x
+            ) * p.facing >= 0:  # reached the middle of the screen: the barrel gets off
                 self._unload(p)
 
     def delete(self):
@@ -2070,13 +3078,16 @@ class Ship:
 
 class RexLunge(Move):
     """A small lunge with a weak jab. If the barrel is within reach the lunge stops and Rex picks it up."""
+
     STARTUP, LUNGE, RECOVERY = 3, 8, 6
 
     def __init__(self, owner):
         super().__init__(owner)
         self.frame = 0
         self.picked = False
-        self.hitbox = self.add_hitbox(Hitbox(owner, 30, 30, (22, 0), damage=4, kbx=7, kby=6, angle=35, stun=9))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 30, 30, (22, 0), damage=4, kbx=7, kby=6, angle=35, stun=9)
+        )
 
     def update(self, targets):
         o, b, f = self.owner, self.owner.barrel, self.frame
@@ -2089,7 +3100,9 @@ class RexLunge(Move):
                 b.grab()
                 self.picked = True
                 o.x_velocity = 0
-                self.frame = max(self.frame, self.STARTUP + self.LUNGE)      # skip the rest of the lunge, keep the recovery
+                self.frame = max(
+                    self.frame, self.STARTUP + self.LUNGE
+                )  # skip the rest of the lunge, keep the recovery
 
         if not self.picked and self.STARTUP <= f < self.STARTUP + self.LUNGE:
             self.hitbox.set_active(True)
@@ -2104,13 +3117,28 @@ class RexLunge(Move):
 
 class Tentacles(Move):
     """Three tentacles burst up in front of Rex one after another. Long recovery, spikes UP very hard."""
+
     START, STAGGER, ACTIVE, TOTAL = 10, 4, 10, 60
 
     def __init__(self, owner):
         super().__init__(owner)
         self.frame = 0
-        self.tents = [self.add_hitbox(Hitbox(owner, 18, 20, (34 + 30 * i, 0), damage=7, kbx=2, kby=14, angle=88, stun=24))
-                      for i in range(3)]
+        self.tents = [
+            self.add_hitbox(
+                Hitbox(
+                    owner,
+                    18,
+                    20,
+                    (34 + 30 * i, 0),
+                    damage=7,
+                    kbx=2,
+                    kby=14,
+                    angle=88,
+                    stun=24,
+                )
+            )
+            for i in range(3)
+        ]
 
     def update(self, targets):
         o = self.owner
@@ -2118,7 +3146,7 @@ class Tentacles(Move):
             age = self.frame - (self.START + i * self.STAGGER)
             if 0 <= age < self.ACTIVE:
                 tent.set_active(True)
-                height = min(90, 30 + 20 * age)                   # it grows up out of the floor
+                height = min(90, 30 + 20 * age)  # it grows up out of the floor
                 tent.zone.height = height
                 tent.offset = (tent.offset[0], 12 - height / 2)
             else:
@@ -2133,9 +3161,10 @@ class Tentacles(Move):
 class BarrelDash(Move):
     """Dash hard at the barrel. If Rex is carrying it he throws it straight up first, waits a moment, THEN dashes to it and
     catches it again. Having done that, he can't up-special again until he has thrown the barrel."""
+
     def __init__(self, owner, throw_first):
         super().__init__(owner)
-        self.catch = throw_first         # carrying it = it gets caught again at the end (and the up special is used up until it's thrown)
+        self.catch = throw_first  # carrying it = it gets caught again at the end (and the up special is used up until it's thrown)
         self.state, self.timer = ("throw", 6) if throw_first else ("dash", 30)
 
     def update(self, targets):
@@ -2161,7 +3190,9 @@ class BarrelDash(Move):
             if dist < 24 or self.timer <= 0 or b.respawn_timer > 0:
                 o.x_velocity *= 0.3
                 o.y_velocity = 0
-                if self.catch and dist < 40 and b.can_grab():     # made it: catch the barrel
+                if (
+                    self.catch and dist < 40 and b.can_grab()
+                ):  # made it: catch the barrel
                     b.grab()
                     b.up_locked = True
                 self.state, self.timer = "recovery", 8
@@ -2177,11 +3208,14 @@ class BarrelDash(Move):
 
 class BarrelSlamHeld(Move):
     """Slam to the ground WITH the barrel. A big shockwave goes off where you land and the barrel is left there."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.fall_frames = 0
         self.timer = 0
-        if owner.coyote_time == COYOTE_TIME:                # on the ground: hop up first, same as the barrel does
+        if (
+            owner.coyote_time == COYOTE_TIME
+        ):  # on the ground: hop up first, same as the barrel does
             self.state = "hop"
             owner.y_velocity = -9
         else:
@@ -2208,23 +3242,37 @@ class BarrelSlamHeld(Move):
                 self.end()
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: CAP'N REX
-#==========================================================
+# ==========================================================
+
 
 class CaptnRex(Player):
-
     title = "Cap'n Rex"
     blurb = "Cutlass, tentacles, and a trusty barrel he throws, rides and slams."
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
-        spots = currentLevel.find("b")                       # the barrel starts where the stage has a "b"
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
+        spots = currentLevel.find("b")  # the barrel starts where the stage has a "b"
         bx, by = spots[0] if spots else (self.x, self.y)
         self.barrel = Barrel(self, bx, by)
-        self.effects = []                                    # ships in the air
+        self.effects = []  # ships in the air
 
-    #---------------- passive: the barrel ----------------
+    # ---------------- passive: the barrel ----------------
 
     def update_attack(self, targets):
         super().update_attack(targets)
@@ -2236,7 +3284,7 @@ class CaptnRex(Player):
 
     def on_hit(self):
         super().on_hit()
-        self.barrel.drop()                                   # knocked out of his hands
+        self.barrel.drop()  # knocked out of his hands
 
     def reset_state(self):
         super().reset_state()
@@ -2249,8 +3297,17 @@ class CaptnRex(Player):
         self.effects = []
 
     def make_hud(self, x, y):
-        self.hud_tick = 0                                    # counts frames, so the THROW warning can blink
-        self.hud_icon = Box(16, 18, PLAYER_COLOURS[self.slot], x - 70, y, border=2, border_colour="black", radius=3)
+        self.hud_tick = 0  # counts frames, so the THROW warning can blink
+        self.hud_icon = Box(
+            16,
+            18,
+            PLAYER_COLOURS[self.slot],
+            x - 70,
+            y,
+            border=2,
+            border_colour="black",
+            radius=3,
+        )
         self.hud_label = Text("BARREL", x, y, 16, (255, 255, 255), outline=2)
         self.hud_sprites = [self.hud_icon, self.hud_label]
 
@@ -2258,17 +3315,20 @@ class CaptnRex(Player):
         b = self.barrel
         self.hud_tick += 1
         if b.respawn_timer > 0:
-            text, colour = f"BARREL BACK IN {b.respawn_timer / Screen.fps:.1f}s", (255, 170, 60)
+            text, colour = (
+                f"BARREL BACK IN {b.respawn_timer / Screen.fps:.1f}s",
+                (255, 170, 60),
+            )
         elif b.held:
             jump_ready, up_ready = not b.jump_locked, not b.up_locked
             if jump_ready and up_ready:
-                text, colour = "JUMP/UP", (110, 220, 130)                       # green: both
+                text, colour = "JUMP/UP", (110, 220, 130)  # green: both
             elif jump_ready:
-                text, colour = "JUMP", (255, 210, 70)                           # gold: only the jump
+                text, colour = "JUMP", (255, 210, 70)  # gold: only the jump
             elif up_ready:
-                text, colour = "UP", (170, 90, 255)                             # purple: only the up special
+                text, colour = "UP", (170, 90, 255)  # purple: only the up special
             else:
-                text = "THROW"                                                  # nothing left: blink red / dark red
+                text = "THROW"  # nothing left: blink red / dark red
                 colour = (240, 60, 60) if (self.hud_tick // 8) % 2 else (120, 0, 0)
         else:
             text, colour = "BARREL", (255, 255, 255)
@@ -2276,7 +3336,7 @@ class CaptnRex(Player):
         self.hud_icon.x = self.hud_label.x - self.hud_label.width / 2 - 14
         self.hud_icon.alpha = 70 if b.respawn_timer > 0 else 255
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -2284,7 +3344,9 @@ class CaptnRex(Player):
 
         heavy = self.pressed("heavy")
         light = self.pressed("light")
-        jumpward = (self.barrel.held and self.jump_charges == 0) and (self.jump_buffer == 4)
+        jumpward = (self.barrel.held and self.jump_charges == 0) and (
+            self.jump_buffer == 4
+        )
         if not (heavy or light or jumpward):
             return
 
@@ -2306,27 +3368,36 @@ class CaptnRex(Player):
                 self.barrel_jump()
         else:
             if down:
-                if grounded: self.tentacles()
-                else:        self.cutlass_down()
+                if grounded:
+                    self.tentacles()
+                else:
+                    self.cutlass_down()
             elif up:
                 self.cutlass_up()
             elif side:
                 # Side light: a blade wave, unless he's carrying the barrel, then he throws it that way instead
-                if self.barrel.held: self.throw_barrel()
-                else:                self.blade_wave()
+                if self.barrel.held:
+                    self.throw_barrel()
+                else:
+                    self.blade_wave()
             else:
                 # Neutral light: riposte if someone nearby was just parried. Otherwise throw the barrel if he has it, else lunge for it
                 if not self.try_riposte(targets):
-                    if self.barrel.held: self.throw_barrel()
-                    else:                self.lunge_grab()
+                    if self.barrel.held:
+                        self.throw_barrel()
+                    else:
+                        self.lunge_grab()
 
-    #---------------- HEAVY (all about the barrel) ----------------
+    # ---------------- HEAVY (all about the barrel) ----------------
 
-    def barrel_jump(self):    # neutral + heavy: the barrel jumps. Holding it? Rex jumps WITH it (once, until it's thrown)
+    def barrel_jump(
+        self,
+    ):  # neutral + heavy: the barrel jumps. Holding it? Rex jumps WITH it (once, until it's thrown)
         b = self.barrel
         if b.held:
             if b.jump_locked:
                 return
+
             def fire(owner):
                 owner.y_velocity = -13
                 owner.NoGravTimer = 0
@@ -2334,96 +3405,275 @@ class CaptnRex(Player):
         else:
             if not b.can_jump():
                 return
+
             def fire(owner):
                 b.jump()
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=3, active=0, recovery=4,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def barrel_slam(self):    # down + heavy: slam the barrel (or slam WITH it). Shockwaves always launch upward
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=3,
+                active=0,
+                recovery=4,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def barrel_slam(
+        self,
+    ):  # down + heavy: slam the barrel (or slam WITH it). Shockwaves always launch upward
         b = self.barrel
         if b.held:
             self.start_attack(BarrelSlamHeld(self))
             return
         if b.respawn_timer > 0 or b.mode in ("hop", "slam", "ship"):
             return
+
         def fire(owner):
             b.slam()
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=5, active=0, recovery=10,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def barrel_dash(self):    # up + heavy: dash to the barrel (carrying it? throw it up, dash after a moment, catch it, up special used until thrown)
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=5,
+                active=0,
+                recovery=10,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def barrel_dash(
+        self,
+    ):  # up + heavy: dash to the barrel (carrying it? throw it up, dash after a moment, catch it, up special used until thrown)
         b = self.barrel
-        if b.held and b.up_locked:                           # already used it on this barrel
+        if b.held and b.up_locked:  # already used it on this barrel
             return
         if not b.held and (b.respawn_timer > 0 or b.mode == "ship"):
             return
         self.start_attack(BarrelDash(self, b.held))
 
-    def ship(self):           # side + heavy: a ship crosses the screen at Rex's height. Holding the barrel? It rides along
-        direction, y, b = self.facing, self.y, self.barrel     # y is captured NOW: the height he was at when he started
+    def ship(
+        self,
+    ):  # side + heavy: a ship crosses the screen at Rex's height. Holding the barrel? It rides along
+        direction, y, b = (
+            self.facing,
+            self.y,
+            self.barrel,
+        )  # y is captured NOW: the height he was at when he started
+
         def fire(owner):
             aboard = b if b.held else None
             if aboard:
                 aboard.release(0, 0, "ship")
             owner.effects.append(Ship(owner, y, direction, aboard))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=24, active=0, recovery=14,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    #---------------- LIGHT ----------------
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=24,
+                active=0,
+                recovery=14,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    def lunge_grab(self):     # neutral + light: small lunge that stops (and picks the barrel up) if it's in reach
+    # ---------------- LIGHT ----------------
+
+    def lunge_grab(
+        self,
+    ):  # neutral + light: small lunge that stops (and picks the barrel up) if it's in reach
         self.start_attack(RexLunge(self))
 
-    def throw_barrel(self):   # neutral or side + light while carrying the barrel: throw it the way he's facing (side input turns him that way first)
+    def throw_barrel(
+        self,
+    ):  # neutral or side + light while carrying the barrel: throw it the way he's facing (side input turns him that way first)
         def fire(owner):
             if owner.barrel.held:
                 owner.barrel.throw(owner.facing)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=4, active=0, recovery=8,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def cutlass_up(self):     # up + light: upward cutlass swing
-        self.start_attack(Attack(self, width=56, height=84, offset=(12, -42), startup=5, active=4, recovery=10,
-                                 damage=6, knockbackx=7, knockbacky=12, angle=82, stun=12))
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=4,
+                active=0,
+                recovery=8,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    def blade_wave(self):     # side + light (barrel not in hand): a wave of blade energy flies out
+    def cutlass_up(self):  # up + light: upward cutlass swing
+        self.start_attack(
+            Attack(
+                self,
+                width=56,
+                height=84,
+                offset=(12, -42),
+                startup=5,
+                active=4,
+                recovery=10,
+                damage=6,
+                knockbackx=7,
+                knockbacky=12,
+                angle=82,
+                stun=12,
+            )
+        )
+
+    def blade_wave(
+        self,
+    ):  # side + light (barrel not in hand): a wave of blade energy flies out
         def fire(owner):
-            wave = Hitbox(owner, 22, 46, (0, 0), damage=5, kbx=8, kby=6, angle=25, stun=10)
-            Projectile(owner.x + 24 * owner.facing, owner.y - 2, owner.facing, speed=14, lifetime=10, hitbox=wave)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=8, active=0, recovery=16,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            wave = Hitbox(
+                owner, 22, 46, (0, 0), damage=5, kbx=8, kby=6, angle=25, stun=10
+            )
+            Projectile(
+                owner.x + 24 * owner.facing,
+                owner.y - 2,
+                owner.facing,
+                speed=14,
+                lifetime=10,
+                hitbox=wave,
+            )
 
-    def tentacles(self):      # down + light (grounded): three tentacles in front, long recovery, big upward spike
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=8,
+                active=0,
+                recovery=16,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def tentacles(
+        self,
+    ):  # down + light (grounded): three tentacles in front, long recovery, big upward spike
         self.start_attack(Tentacles(self))
 
-    def cutlass_down(self):   # down + light (in the air): cutlass swung downward
-        self.start_attack(Attack(self, width=46, height=54, offset=(8, 34), startup=5, active=6, recovery=9,
-                                 damage=6, knockbackx=5, knockbacky=9, angle=-70, stun=12))
+    def cutlass_down(self):  # down + light (in the air): cutlass swung downward
+        self.start_attack(
+            Attack(
+                self,
+                width=46,
+                height=54,
+                offset=(8, 34),
+                startup=5,
+                active=6,
+                recovery=9,
+                damage=6,
+                knockbackx=5,
+                knockbacky=9,
+                angle=-70,
+                stun=12,
+            )
+        )
 
-#==========================================================
+
+# ==========================================================
 # CHARACTER: BOMBHEAD - explosions, bombs and special moves
 #   Blast      - one explosion: a hitbox that lives for a few frames, plus a see-through fireball so you can see its size
 #   Explosive  - base for anything Bombhead throws that goes bang on contact (Bomb, Shell, DroppedBomb)
 #   Everything Bombhead makes lives in his `effects` list, which he updates every frame (like Cap'n Rex's ships).
-#==========================================================
+# ==========================================================
+
 
 class Blast:
     """An explosion. Hits everyone except its owner. mode="radial" throws victims away from the centre,
     mode="angle" throws them the way `facing` points (used by the shell, which is a directional shot).
     A parry blocks it for the parrier, but doesn't stun Bombhead or send it back."""
-    def __init__(self, owner, x, y, size, damage, kbx, kby, stun, mode="radial", angle=45, facing=1, life=5):
+
+    def __init__(
+        self,
+        owner,
+        x,
+        y,
+        size,
+        damage,
+        kbx,
+        kby,
+        stun,
+        mode="radial",
+        angle=45,
+        facing=1,
+        life=5,
+    ):
         self.owner, self.x, self.y, self.facing = owner, x, y, facing
         self.life = self.max_life = life
         self.done = False
-        self.hitbox = Hitbox(owner, size, size, (0, 0), damage=damage, kbx=kbx, kby=kby, angle=angle, stun=stun, mode=mode)
+        self.hitbox = Hitbox(
+            owner,
+            size,
+            size,
+            (0, 0),
+            damage=damage,
+            kbx=kbx,
+            kby=kby,
+            angle=angle,
+            stun=stun,
+            mode=mode,
+        )
         self.hitbox.projectile = _NoReflect()
         self.hitbox.set_active(True)
-        self.vis = Box(size, size, (255, 160, 50), x, y, alpha=150, radius=size / 2, fixed=False)
-        Particles.burst(x, y, count=int(size / 4) + 10, colour=[(255, 210, 70), (255, 130, 30), (110, 110, 110)],
-                        speed=(2, 3 + size / 40), life=(12, 28), size=(3, 7), gravity=0.05, drag=0.95)
+        self.vis = Box(
+            size, size, (255, 160, 50), x, y, alpha=150, radius=size / 2, fixed=False
+        )
+        Particles.burst(
+            x,
+            y,
+            count=int(size / 4) + 10,
+            colour=[(255, 210, 70), (255, 130, 30), (110, 110, 110)],
+            speed=(2, 3 + size / 40),
+            life=(12, 28),
+            size=(3, 7),
+            gravity=0.05,
+            drag=0.95,
+        )
         Sound.play("BlastBounceFire")
 
     def update(self, targets):
-        victims = [p for p in players if p is not self.owner]      # ignores `targets`: a parried bomb changes owner
+        victims = [
+            p for p in players if p is not self.owner
+        ]  # ignores `targets`: a parried bomb changes owner
         self.hitbox.place(self.x, self.y, self.facing)
         self.hitbox.check(victims, self.facing)
         self.life -= 1
@@ -2442,6 +3692,7 @@ class Explosive:
     """A bomb-like object. Subclasses fill in step() (movement) and explode() (what the bang is).
     `home` is the Bombhead who made it (it lives in his effects list), `owner` is whoever it currently hurts people FOR,
     which only changes if someone parries it."""
+
     MAX_AGE = 600
 
     def __init__(self, owner, x, y, size, colour, border_colour="black"):
@@ -2450,7 +3701,17 @@ class Explosive:
         self.vx = self.vy = 0
         self.age = 0
         self.done = False
-        self.box = Box(size, size, colour, x, y, border=3, border_colour=border_colour, radius=size / 2, fixed=False)
+        self.box = Box(
+            size,
+            size,
+            colour,
+            x,
+            y,
+            border=3,
+            border_colour=border_colour,
+            radius=size / 2,
+            fixed=False,
+        )
         self.zone = Zone(x, y, size + 4, size + 4)
 
     def step(self):
@@ -2464,7 +3725,16 @@ class Explosive:
         self.delete()
 
     def fizzle(self):
-        Particles.burst(self.x, self.y, count=6, colour=[(120, 120, 120), (200, 200, 200)], speed=(1, 3), life=(8, 16), size=(2, 3), gravity=-0.05)
+        Particles.burst(
+            self.x,
+            self.y,
+            count=6,
+            colour=[(120, 120, 120), (200, 200, 200)],
+            speed=(1, 3),
+            life=(8, 16),
+            size=(2, 3),
+            gravity=-0.05,
+        )
         self.delete()
 
     def reflect(self, parrier):
@@ -2472,7 +3742,17 @@ class Explosive:
         self.owner = parrier
         self.vx = -self.vx
         self.vy = min(self.vy, 0) - 2
-        Particles.burst(self.x, self.y, count=30, colour=(100, 50, 255), speed=(4, 9), life=(20, 40), size=(3, 6), gravity=0, drag=0.98)
+        Particles.burst(
+            self.x,
+            self.y,
+            count=30,
+            colour=(100, 50, 255),
+            speed=(4, 9),
+            life=(20, 40),
+            size=(3, 6),
+            gravity=0,
+            drag=0.98,
+        )
 
     def update(self, targets):
         self.age += 1
@@ -2504,6 +3784,7 @@ class Explosive:
 
 class Bomb(Explosive):
     """The thrown bomb: arcs, bounces ONCE, and goes off on the second bounce (floor or wall) or on touching an enemy."""
+
     def __init__(self, owner, x, y, direction):
         super().__init__(owner, x, y, 16, (45, 45, 55), border_colour=(255, 120, 30))
         self.vx, self.vy = 7 * direction, -4
@@ -2519,7 +3800,7 @@ class Bomb(Explosive):
         self.vy = min(self.vy + 0.4, 14)
         nx = self.x + self.vx
         if level.is_solid(nx + math.copysign(half, self.vx), self.y):
-            self.vx = -self.vx * 0.5                       # bounced off a wall (counts as a bounce)
+            self.vx = -self.vx * 0.5  # bounced off a wall (counts as a bounce)
             self.bounce()
             if self.done:
                 return
@@ -2527,20 +3808,23 @@ class Bomb(Explosive):
             self.x = nx
         ny = self.y + self.vy
         if self.vy > 0 and level.is_solid(self.x, ny + half):
-            self.vy = -max(5, self.vy * 0.55)              # bounced off the floor
+            self.vy = -max(5, self.vy * 0.55)  # bounced off the floor
             self.bounce()
         elif self.vy < 0 and level.is_solid(self.x, ny - half):
-            self.vy = 0                                    # bonked its head: just stops rising
+            self.vy = 0  # bonked its head: just stops rising
         else:
             self.y = ny
 
     def explode(self):
         # a fairly minor explosion (the centre sits a little low so victims are popped upward)
-        self.home.effects.append(Blast(self.owner, self.x, self.y + 8, 90, damage=6, kbx=8, kby=9, stun=12))
+        self.home.effects.append(
+            Blast(self.owner, self.x, self.y + 8, 90, damage=6, kbx=8, kby=9, stun=12)
+        )
 
 
 class Shell(Explosive):
     """The heavy side shot: really slow, flies straight, ONLY explodes on a person (walls and the floor just stop it)."""
+
     def __init__(self, owner, x, y, direction):
         super().__init__(owner, x, y, 24, (255, 120, 30), border_colour=(60, 20, 0))
         self.vx = 3.2 * direction
@@ -2551,17 +3835,39 @@ class Shell(Explosive):
         if level.is_solid(self.x, self.y):
             self.fizzle()
         elif self.age % 4 == 0:
-            Particles.burst(self.x - 8 * math.copysign(1, self.vx), self.y, count=1, colour=[(255, 200, 60), (160, 160, 160)],
-                            speed=(0.5, 1.5), life=(8, 14), size=(2, 3), gravity=0)
+            Particles.burst(
+                self.x - 8 * math.copysign(1, self.vx),
+                self.y,
+                count=1,
+                colour=[(255, 200, 60), (160, 160, 160)],
+                speed=(0.5, 1.5),
+                life=(8, 14),
+                size=(2, 3),
+                gravity=0,
+            )
 
     def explode(self):
         # major damage + knockback, thrown the way the shell was travelling
-        self.home.effects.append(Blast(self.owner, self.x, self.y, 140, damage=22, kbx=20, kby=11, stun=26,
-                                       mode="angle", angle=30, facing=1 if self.vx >= 0 else -1))
+        self.home.effects.append(
+            Blast(
+                self.owner,
+                self.x,
+                self.y,
+                140,
+                damage=22,
+                kbx=20,
+                kby=11,
+                stun=26,
+                mode="angle",
+                angle=30,
+                facing=1 if self.vx >= 0 else -1,
+            )
+        )
 
 
 class DroppedBomb(Explosive):
     """The heavy down bomb: falls from the top of the screen and goes off when it touches the ground or anybody."""
+
     def __init__(self, owner, x, y):
         super().__init__(owner, x, y, 30, (35, 35, 45), border_colour=(255, 60, 40))
         self.vy = 6
@@ -2574,17 +3880,24 @@ class DroppedBomb(Explosive):
             self.detonate()
 
     def explode(self):
-        self.home.effects.append(Blast(self.owner, self.x, self.y + 10, 190, damage=17, kbx=15, kby=15, stun=22))
+        self.home.effects.append(
+            Blast(
+                self.owner, self.x, self.y + 10, 190, damage=17, kbx=15, kby=15, stun=22
+            )
+        )
 
 
 class BombDash(Move):
     """side + light: dash a fair distance. Hit someone and they're knocked forward while Bombhead rockets up and away.
     Miss and he has a LONG recovery."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 8
         self.connected = False
-        self.hitbox = self.add_hitbox(Hitbox(owner, 56, 44, (28, 0), damage=7, kbx=13, kby=5, angle=20, stun=18))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 56, 44, (28, 0), damage=7, kbx=13, kby=5, angle=20, stun=18)
+        )
         self.hitbox.on_hit = self._landed
 
     def _landed(self, target):
@@ -2594,7 +3907,7 @@ class BombDash(Move):
         o = self.owner
         self.timer -= 1
 
-        if self.state == "startup":                       # hang for a moment, no gravity
+        if self.state == "startup":  # hang for a moment, no gravity
             o.x_velocity = 0
             o.y_velocity = 0
             o.NoGravTimer = 2
@@ -2608,16 +3921,16 @@ class BombDash(Move):
             o.NoGravTimer = 2
             self.hitbox.place(o.x, o.y, self.facing)
             self.hitbox.check(targets, self.facing)
-            if self.cancelled:                            # parried
+            if self.cancelled:  # parried
                 return
-            if self.connected:                            # victim goes forward, Bombhead goes up and away
+            if self.connected:  # victim goes forward, Bombhead goes up and away
                 self.hitbox.set_active(False)
                 o.x_velocity = -8 * self.facing
                 o.y_velocity = -10
                 o.NoGravTimer = 0
                 self.end(recovery=8)
                 return
-            if self.timer <= 0:                           # whiffed
+            if self.timer <= 0:  # whiffed
                 self.state, self.timer = "recovery", 32
                 self.hitbox.set_active(False)
                 o.x_velocity = 2 * self.facing
@@ -2629,6 +3942,7 @@ class BombDash(Move):
 
 class SlideKick(Move):
     """down + light: a low sliding kick that knocks people upward. aerial=True slams to the floor first, then slides."""
+
     def __init__(self, owner, aerial=False):
         super().__init__(owner)
         self.fall_frames = 0
@@ -2637,7 +3951,9 @@ class SlideKick(Move):
             owner.x_velocity = 0
         else:
             self.state, self.timer = "startup", 6
-        self.hitbox = self.add_hitbox(Hitbox(owner, 54, 26, (30, 12), damage=8, kbx=4, kby=13, angle=80, stun=16))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 54, 26, (30, 12), damage=8, kbx=4, kby=13, angle=80, stun=16)
+        )
 
     def update(self, targets):
         o = self.owner
@@ -2645,7 +3961,9 @@ class SlideKick(Move):
         if self.state == "slam":
             self.fall_frames += 1
             o.y_velocity = 16
-            if o.coyote_time == COYOTE_TIME or self.fall_frames > 120:   # landed (or safety timeout)
+            if (
+                o.coyote_time == COYOTE_TIME or self.fall_frames > 120
+            ):  # landed (or safety timeout)
                 self.state, self.timer = "startup", 5
             return
 
@@ -2656,7 +3974,9 @@ class SlideKick(Move):
                 self.state, self.timer = "slide", 16
                 self.hitbox.set_active(True)
         elif self.state == "slide":
-            o.x_velocity = 11 * self.facing                # the ground's friction takes a little off every frame
+            o.x_velocity = (
+                11 * self.facing
+            )  # the ground's friction takes a little off every frame
             if self.timer <= 0:
                 self.state, self.timer = "recovery", 14
                 self.hitbox.set_active(False)
@@ -2673,6 +3993,7 @@ class SlideKick(Move):
 class BlastLaunch(Move):
     """up + heavy: set off an explosion just in front of Bombhead's feet. It launches HIM up and away from the way he's facing
     (enough height to get back onto the stage), and hurts anyone standing in it. Twice per time on the floor."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 7
@@ -2686,7 +4007,18 @@ class BlastLaunch(Move):
             o.y_velocity = 0
             o.NoGravTimer = 2
             if self.timer <= 0:
-                o.effects.append(Blast(o, o.x + 34 * self.facing, o.y + 10, 100, damage=6, kbx=9, kby=9, stun=14))
+                o.effects.append(
+                    Blast(
+                        o,
+                        o.x + 34 * self.facing,
+                        o.y + 10,
+                        100,
+                        damage=6,
+                        kbx=9,
+                        kby=9,
+                        stun=14,
+                    )
+                )
                 o.x_velocity = -8 * self.facing
                 o.y_velocity = -15
                 o.NoGravTimer = 4
@@ -2699,58 +4031,88 @@ class BlastLaunch(Move):
 class Haymaker(Attack):
     """neutral + heavy: an enormous wind-up (you can see the sparks building), then one huge sideways hit.
     Getting hit during the wind-up cancels it, same as any other move."""
+
     def update(self, targets):
         if self.frame < self.startup and self.frame % 5 == 0:
             o = self.owner
             power = self.frame / self.startup
-            Particles.burst(o.x + 14 * self.facing, o.y, count=1 + int(power * 3), colour=[(255, 140, 30), (255, 230, 80)],
-                            speed=(1, 2 + 4 * power), life=(8, 14), size=(2, 4), gravity=0)
+            Particles.burst(
+                o.x + 14 * self.facing,
+                o.y,
+                count=1 + int(power * 3),
+                colour=[(255, 140, 30), (255, 230, 80)],
+                speed=(1, 2 + 4 * power),
+                life=(8, 14),
+                size=(2, 4),
+                gravity=0,
+            )
         super().update(targets)
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: BOMBHEAD
-#==========================================================
+# ==========================================================
+
 
 class Bombhead(Player):
-
     sprite_name = "Bombhead"
     preview = "Bombhead"
     title = "Bombhead"
     blurb = "DEADMAN DANNY (30 seconds to live baby)"
 
     FUSE_SECONDS = 30
-    FUSE_FRAMES = FUSE_SECONDS * 60           # (the game runs at 60 fps)
-    MAX_UP_BLASTS = 1                         # up + heavy uses between touching the floor
+    FUSE_FRAMES = FUSE_SECONDS * 60  # (the game runs at 60 fps)
+    MAX_UP_BLASTS = 1  # up + heavy uses between touching the floor
     BAR_WIDTH = 100
     # The fuse bar's colour as it drains: green -> gold -> yellow -> red   (fraction left, colour)
-    FUSE_COLOURS = [(1.0, (80, 210, 90)), (0.66, (240, 175, 25)), (0.33, (255, 240, 60)), (0.0, (235, 50, 50))]
+    FUSE_COLOURS = [
+        (1.0, (80, 210, 90)),
+        (0.66, (240, 175, 25)),
+        (0.33, (255, 240, 60)),
+        (0.0, (235, 50, 50)),
+    ]
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
-        self.fuse = self.FUSE_FRAMES          # frames left to live
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
+        self.fuse = self.FUSE_FRAMES  # frames left to live
         self.exploded = False
         self.up_blasts = self.MAX_UP_BLASTS
-        self.effects = []                     # bombs and explosions
+        self.effects = []  # bombs and explosions
         self.hud_tick = 0
 
-    #---------------- passive: the fuse ----------------
+    # ---------------- passive: the fuse ----------------
 
     def should_die(self):
         return self.exploded
 
     def on_enemy_death(self, dead):
-        self.fuse = self.FUSE_FRAMES          # someone else died: fuse refilled
+        self.fuse = self.FUSE_FRAMES  # someone else died: fuse refilled
 
     def reset_state(self):
         super().reset_state()
-        self.fuse = self.FUSE_FRAMES          # respawning refills it too
+        self.fuse = self.FUSE_FRAMES  # respawning refills it too
         self.exploded = False
         self.up_blasts = self.MAX_UP_BLASTS
 
     def self_destruct(self):
         # Everyone nearby gets hurt and thrown; Bombhead dies (the match loop sees should_die() and respawns him)
-        self.effects.append(Blast(self, self.x, self.y, 320, damage=30, kbx=20, kby=20, stun=30, life=6))
+        self.effects.append(
+            Blast(self, self.x, self.y, 320, damage=30, kbx=20, kby=20, stun=30, life=6)
+        )
         self.exploded = True
 
     def handle_movement(self, currentLevel):
@@ -2764,9 +4126,17 @@ class Bombhead(Player):
             self.fuse -= 1
             if self.fuse <= 0:
                 self.self_destruct()
-            elif self.fuse < 600 and self.fuse % 12 == 0:      # the last 10 seconds: smoke
-                Particles.burst(self.x, self.y - 14, count=2, colour=[(120, 120, 120), (255, 150, 40)],
-                                speed=(1, 3), life=(10, 20), size=(2, 4), gravity=-0.05)
+            elif self.fuse < 600 and self.fuse % 12 == 0:  # the last 10 seconds: smoke
+                Particles.burst(
+                    self.x,
+                    self.y - 14,
+                    count=2,
+                    colour=[(120, 120, 120), (255, 150, 40)],
+                    speed=(1, 3),
+                    life=(10, 20),
+                    size=(2, 4),
+                    gravity=-0.05,
+                )
         for effect in self.effects[:]:
             effect.update(targets)
             if effect.done:
@@ -2777,15 +4147,35 @@ class Bombhead(Player):
             effect.delete()
         self.effects.clear()
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
 
     def make_hud(self, x, y):
         self.bar_left = x - self.BAR_WIDTH / 2
-        back = Box(self.BAR_WIDTH, 10, "black", x, y, alpha=120, border=2, border_colour="black")
+        back = Box(
+            self.BAR_WIDTH,
+            10,
+            "black",
+            x,
+            y,
+            alpha=120,
+            border=2,
+            border_colour="black",
+        )
         self.fill = Box(self.BAR_WIDTH, 10, self.FUSE_COLOURS[0][1], x, y)
         self.label = Text("FUSE", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2)
-        self.pips = [Box(10, 10, (255, 150, 40), x + self.BAR_WIDTH / 2 + 14 + i * 14, y, border=2, border_colour="black", radius=5)
-                     for i in range(self.MAX_UP_BLASTS)]               # how many up + heavy blasts are left
+        self.pips = [
+            Box(
+                10,
+                10,
+                (255, 150, 40),
+                x + self.BAR_WIDTH / 2 + 14 + i * 14,
+                y,
+                border=2,
+                border_colour="black",
+                radius=5,
+            )
+            for i in range(self.MAX_UP_BLASTS)
+        ]  # how many up + heavy blasts are left
         self.hud_sprites = [back, self.fill, self.label] + self.pips
 
     def fuse_colour(self, fraction):
@@ -2803,12 +4193,14 @@ class Bombhead(Player):
         self.fill.width = width
         self.fill.x = self.bar_left + width / 2
         self.fill.colour = self.fuse_colour(fraction)
-        self.fill.alpha = 255 if self.fuse > 600 or (self.hud_tick // 6) % 2 else 120      # flashes in the last 10 seconds
+        self.fill.alpha = (
+            255 if self.fuse > 600 or (self.hud_tick // 6) % 2 else 120
+        )  # flashes in the last 10 seconds
         self.label.text = f"FUSE  {max(0, math.ceil(self.fuse / 60))}s"
         for i, pip in enumerate(self.pips):
             pip.alpha = 255 if i < self.up_blasts else 40
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -2845,49 +4237,140 @@ class Bombhead(Player):
                 if not self.try_riposte(targets):
                     self.throw_bomb()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
-    def blast_launch(self):   # up + heavy: explosion in front that launches him up and away (2 per floor touch)
+    def blast_launch(
+        self,
+    ):  # up + heavy: explosion in front that launches him up and away (2 per floor touch)
         if self.up_blasts > 0:
             self.start_attack(BlastLaunch(self))
 
-    def shell(self):          # side + heavy: really slow explosive round, only goes off on a person
+    def shell(
+        self,
+    ):  # side + heavy: really slow explosive round, only goes off on a person
         def fire(owner):
-            owner.effects.append(Shell(owner, owner.x + 22 * owner.facing, owner.y - 2, owner.facing))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=16, active=0, recovery=26,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            owner.effects.append(
+                Shell(owner, owner.x + 22 * owner.facing, owner.y - 2, owner.facing)
+            )
 
-    def drop_bomb(self):      # down + heavy: a bomb falls in from the top of the screen, in front of him
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=16,
+                active=0,
+                recovery=26,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def drop_bomb(
+        self,
+    ):  # down + heavy: a bomb falls in from the top of the screen, in front of him
         def fire(owner):
             x = max(40, min(level.width - 40, owner.x + 80 * owner.facing))
             top = Stage.camera.y - Screen.height / 2 - 20
             owner.effects.append(DroppedBomb(owner, x, top))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=14, active=0, recovery=16,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def haymaker(self):       # neutral + heavy: crazy long wind-up, then a huge sideways hit
-        self.start_attack(Haymaker(self, width=76, height=50, offset=(44, 0), startup=70, active=5, recovery=26,
-                                   damage=30, knockbackx=24, knockbacky=7, angle=15, stun=24))
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=14,
+                active=0,
+                recovery=16,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    #---------------- LIGHT ----------------
+    def haymaker(self):  # neutral + heavy: crazy long wind-up, then a huge sideways hit
+        self.start_attack(
+            Haymaker(
+                self,
+                width=76,
+                height=50,
+                offset=(44, 0),
+                startup=70,
+                active=5,
+                recovery=26,
+                damage=30,
+                knockbackx=24,
+                knockbacky=7,
+                angle=15,
+                stun=24,
+            )
+        )
 
-    def upswing(self):        # up + light: simple upward swing (same shape as Ven's)
-        self.start_attack(Attack(self, width=70, height=65, offset=(0, -25), startup=4, active=4, recovery=9,
-                                 damage=5, knockbackx=5, knockbacky=11, angle=90, stun=12))
+    # ---------------- LIGHT ----------------
 
-    def bomb_dash(self):      # side + light: dash at them (see BombDash)
+    def upswing(self):  # up + light: simple upward swing (same shape as Ven's)
+        self.start_attack(
+            Attack(
+                self,
+                width=70,
+                height=65,
+                offset=(0, -25),
+                startup=4,
+                active=4,
+                recovery=9,
+                damage=5,
+                knockbackx=5,
+                knockbacky=11,
+                angle=90,
+                stun=12,
+            )
+        )
+
+    def bomb_dash(self):  # side + light: dash at them (see BombDash)
         self.start_attack(BombDash(self))
 
-    def slide_kick(self, aerial=False):   # down + light: slide kick (in the air: slam down first)
+    def slide_kick(
+        self, aerial=False
+    ):  # down + light: slide kick (in the air: slam down first)
         self.start_attack(SlideKick(self, aerial))
 
-    def throw_bomb(self):     # neutral + light: lob a small bomb that bounces once, then goes off
+    def throw_bomb(
+        self,
+    ):  # neutral + light: lob a small bomb that bounces once, then goes off
         def fire(owner):
-            owner.effects.append(Bomb(owner, owner.x + 16 * owner.facing, owner.y - 4, owner.facing))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=8, active=0, recovery=16,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            owner.effects.append(
+                Bomb(owner, owner.x + 16 * owner.facing, owner.y - 4, owner.facing)
+            )
 
-#==========================================================
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=8,
+                active=0,
+                recovery=16,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+
+# ==========================================================
 # CHARACTER: ANGELLICA - light constructs and special moves
 #   GravityField - a big box where everybody falls slower (registered in gravity_fields, which Player.handle_movement reads)
 #   LightPillar  - a full-height column of light that lingers and ticks damage
@@ -2895,14 +4378,34 @@ class Bombhead(Player):
 #   Orb          - one of the three neutral-light orbs: hovers, tracks, locks on, pauses, fires
 #   WingBurst / GrabSlam / AscendSurge - multi-stage moves
 #   Everything she summons lives in her `effects` list, which she updates every frame (like Bombhead and Cap'n Rex).
-#==========================================================
+# ==========================================================
+
 
 class GravityField:
     """Inside the box, gravity is multiplied by `scale` for EVERY player (Angellica included)."""
+
     def __init__(self, owner, x, y, size=380, scale=0.3, life=480):
-        self.owner, self.x, self.y, self.size, self.scale, self.life = owner, x, y, size, scale, life
+        self.owner, self.x, self.y, self.size, self.scale, self.life = (
+            owner,
+            x,
+            y,
+            size,
+            scale,
+            life,
+        )
         self.done = False
-        self.vis = Box(size, size, (150, 200, 255), x, y, alpha=45, border=3, border_colour=(190, 225, 255), radius=24, fixed=False)
+        self.vis = Box(
+            size,
+            size,
+            (150, 200, 255),
+            x,
+            y,
+            alpha=45,
+            border=3,
+            border_colour=(190, 225, 255),
+            radius=24,
+            fixed=False,
+        )
         gravity_fields.append(self)
 
     def contains(self, player):
@@ -2911,12 +4414,22 @@ class GravityField:
 
     def update(self, targets):
         self.life -= 1
-        if self.life < 60:                                    # flickers when it's about to end
+        if self.life < 60:  # flickers when it's about to end
             self.vis.alpha = 45 if (self.life // 5) % 2 else 15
-        if self.life % 8 == 0:                                # little motes drifting upward
+        if self.life % 8 == 0:  # little motes drifting upward
             half = int(self.size / 2)
-            Particles.burst(self.x + random_number(-half, half), self.y + random_number(-half, half), count=1,
-                            colour=(200, 230, 255), direction=0, spread=20, speed=(0.5, 1.5), life=(30, 50), size=(2, 3), gravity=-0.02)
+            Particles.burst(
+                self.x + random_number(-half, half),
+                self.y + random_number(-half, half),
+                count=1,
+                colour=(200, 230, 255),
+                direction=0,
+                spread=20,
+                speed=(0.5, 1.5),
+                life=(30, 50),
+                size=(2, 3),
+                gravity=-0.02,
+            )
         if self.life <= 0:
             self.delete()
 
@@ -2930,6 +4443,7 @@ class GravityField:
 
 class LightPillar:
     """A column from the top of the stage to the bottom. A thin warning first, then it lingers and hits again every few frames."""
+
     WIDTH, WARN, ACTIVE, REARM = 90, 18, 56, 14
 
     def __init__(self, owner, x, facing):
@@ -2937,9 +4451,24 @@ class LightPillar:
         self.y = level.height / 2
         self.t = 0
         self.done = False
-        self.hitbox = Hitbox(owner, self.WIDTH, level.height, (0, 0), damage=7, kbx=4, kby=8, angle=80, stun=10, colour=(255, 245, 190))
-        self.hitbox.projectile = _NoReflect()                 # a parry blocks it but doesn't stun Angellica
-        self.vis = Box(20, level.height, (255, 245, 190), x, self.y, alpha=40, fixed=False)
+        self.hitbox = Hitbox(
+            owner,
+            self.WIDTH,
+            level.height,
+            (0, 0),
+            damage=7,
+            kbx=4,
+            kby=8,
+            angle=80,
+            stun=10,
+            colour=(255, 245, 190),
+        )
+        self.hitbox.projectile = (
+            _NoReflect()
+        )  # a parry blocks it but doesn't stun Angellica
+        self.vis = Box(
+            20, level.height, (255, 245, 190), x, self.y, alpha=40, fixed=False
+        )
 
     def update(self, targets):
         self.t += 1
@@ -2949,7 +4478,9 @@ class LightPillar:
         if self.t == self.WARN + 1:
             self.vis.width, self.vis.alpha = self.WIDTH, 110
             Sound.play("BlastBounceFire")
-        if (self.t - self.WARN - 1) % self.REARM == 0:        # switch off and on again so it can hit everyone once more
+        if (
+            self.t - self.WARN - 1
+        ) % self.REARM == 0:  # switch off and on again so it can hit everyone once more
             self.hitbox.set_active(False)
             self.hitbox.set_active(True)
         self.hitbox.place(self.x, self.y, 1)
@@ -2969,6 +4500,7 @@ class LightPillar:
 class Starball:
     """The three-bar heavy. Slides out, slows to a stop (no gravity), charges for a moment, then explodes in a big
     growing blast that lingers and hits again every few frames, with a harder final pulse."""
+
     BOOM_FRAMES, CHARGE_FRAMES, REARM = 200, 22, 14
 
     def __init__(self, owner, x, y, direction):
@@ -2976,8 +4508,30 @@ class Starball:
         self.vx = 11 * direction
         self.state, self.t = "fly", 0
         self.done = False
-        self.box = Box(26, 26, (255, 240, 170), x, y, border=3, border_colour="white", radius=13, fixed=False)
-        self.hitbox = Hitbox(owner, 10, 10, (0, 0), damage=15, kbx=11, kby=11, angle=45, stun=10, mode="radial", colour=(255, 240, 170))
+        self.box = Box(
+            26,
+            26,
+            (255, 240, 170),
+            x,
+            y,
+            border=3,
+            border_colour="white",
+            radius=13,
+            fixed=False,
+        )
+        self.hitbox = Hitbox(
+            owner,
+            10,
+            10,
+            (0, 0),
+            damage=15,
+            kbx=11,
+            kby=11,
+            angle=45,
+            stun=10,
+            mode="radial",
+            colour=(255, 240, 170),
+        )
         self.hitbox.projectile = _NoReflect()
         self.final = False
 
@@ -2987,13 +4541,13 @@ class Starball:
             self.vx *= 0.93
             nx = self.x + self.vx
             if level.is_solid(nx + math.copysign(13, self.vx), self.y):
-                self.vx = 0                                   # hit a wall: stops dead
+                self.vx = 0  # hit a wall: stops dead
             else:
                 self.x = nx
             if abs(self.vx) < 0.4 or self.t > 240:
                 self.state, self.t = "charge", 0
 
-        elif self.state == "charge":                          # pulses so you know it's about to go
+        elif self.state == "charge":  # pulses so you know it's about to go
             self.box.width = self.box.height = 26 + (self.t % 6) * 2
             if self.t >= self.CHARGE_FRAMES:
                 self.state, self.t = "boom", 0
@@ -3008,11 +4562,26 @@ class Starball:
             self.box.radius = size / 2
             self.box.alpha = 160 * (1 - progress * 0.7)
             if self.t % 3 == 0:
-                Particles.burst(self.x, self.y, count=3, colour=[(255, 240, 170), (255, 255, 255), (190, 225, 255)],
-                                speed=(1, 2 + size / 60), life=(10, 20), size=(2, 5), gravity=0)
-            if self.t == self.BOOM_FRAMES - 8 and not self.final:       # the last pulse hits much harder
+                Particles.burst(
+                    self.x,
+                    self.y,
+                    count=3,
+                    colour=[(255, 240, 170), (255, 255, 255), (190, 225, 255)],
+                    speed=(1, 2 + size / 60),
+                    life=(10, 20),
+                    size=(2, 5),
+                    gravity=0,
+                )
+            if (
+                self.t == self.BOOM_FRAMES - 8 and not self.final
+            ):  # the last pulse hits much harder
                 self.final = True
-                self.hitbox.damage, self.hitbox.kbx, self.hitbox.kby, self.hitbox.stun = 12, 16, 16, 22
+                (
+                    self.hitbox.damage,
+                    self.hitbox.kbx,
+                    self.hitbox.kby,
+                    self.hitbox.stun,
+                ) = 12, 16, 16, 22
                 self.hitbox.set_active(False)
                 self.hitbox.set_active(True)
             elif self.t % self.REARM == 1:
@@ -3035,6 +4604,7 @@ class Starball:
 class Orb:
     """Hovers above Angellica and follows her, turning to face the nearest enemy. Then it LOCKS (goes red and stops),
     waits a moment, and shoots quickly along the line it locked. If Angellica is hit before it fires, it pops."""
+
     TRACK, LOCK = 40, 14
 
     def __init__(self, owner, ox, oy, extra_delay):
@@ -3043,7 +4613,17 @@ class Orb:
         self.aim = (owner.facing, 0)
         self.state, self.t = "track", 0
         self.done = False
-        self.box = Box(14, 14, (255, 240, 170), self.x, self.y, border=2, border_colour="white", radius=7, fixed=False)
+        self.box = Box(
+            14,
+            14,
+            (255, 240, 170),
+            self.x,
+            self.y,
+            border=2,
+            border_colour="white",
+            radius=7,
+            fixed=False,
+        )
 
     def nearest_aim(self):
         foes = [p for p in players if p is not self.owner]
@@ -3060,9 +4640,17 @@ class Orb:
         if self.state == "track":
             self.x, self.y = o.x + self.ox, o.y + self.oy
             self.aim = self.nearest_aim()
-            if self.t % 6 == 0:                               # a little spark shows where it's looking
-                Particles.burst(self.x + self.aim[0] * 14, self.y + self.aim[1] * 14, count=1, colour=(255, 255, 255),
-                                speed=(0.2, 0.6), life=(4, 8), size=(2, 2), gravity=0)
+            if self.t % 6 == 0:  # a little spark shows where it's looking
+                Particles.burst(
+                    self.x + self.aim[0] * 14,
+                    self.y + self.aim[1] * 14,
+                    count=1,
+                    colour=(255, 255, 255),
+                    speed=(0.2, 0.6),
+                    life=(4, 8),
+                    size=(2, 2),
+                    gravity=0,
+                )
             if self.t >= self.TRACK:
                 self.state, self.t = "lock", 0
                 self.box.colour = (255, 90, 90)
@@ -3076,13 +4664,30 @@ class Orb:
         o = self.owner
         dx, dy = self.aim
         facing = 1 if dx >= 0 else -1
-        angle = math.degrees(math.atan2(-dy, abs(dx)))        # Projectile angles: 0 = straight ahead, 90 = up, negative = down
-        hb = Hitbox(o, 14, 14, (0, 0), damage=4, kbx=6, kby=5, angle=20, stun=10, colour=(255, 240, 170))
+        angle = math.degrees(
+            math.atan2(-dy, abs(dx))
+        )  # Projectile angles: 0 = straight ahead, 90 = up, negative = down
+        hb = Hitbox(
+            o,
+            14,
+            14,
+            (0, 0),
+            damage=4,
+            kbx=6,
+            kby=5,
+            angle=20,
+            stun=10,
+            colour=(255, 240, 170),
+        )
+
         def landed(target):
-            if hb.owner is o:                                 # (a parried orb that comes back doesn't refill HER bar)
+            if hb.owner is o:  # (a parried orb that comes back doesn't refill HER bar)
                 o.light_hit(target)
+
         hb.on_hit = landed
-        Projectile(self.x, self.y, facing, speed=17, lifetime=45, hitbox=hb, angle=angle)
+        Projectile(
+            self.x, self.y, facing, speed=17, lifetime=45, hitbox=hb, angle=angle
+        )
         self.delete()
 
     def delete(self):
@@ -3093,12 +4698,41 @@ class Orb:
 
 class WingBurst(Move):
     """down + light: wings shoot out of both sides at once."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.frame = 0
-        self.right = self.add_hitbox(Hitbox(owner, 80, 36, (50, -6), damage=6, kbx=11, kby=8, angle=30, stun=12, colour=(255, 245, 210)))
-        self.left = self.add_hitbox(Hitbox(owner, 80, 36, (-50, -6), damage=6, kbx=11, kby=8, angle=30, stun=12, colour=(255, 245, 210)))
-        self.left.already_hit = self.right.already_hit        # someone in the middle is only hit once
+        self.right = self.add_hitbox(
+            Hitbox(
+                owner,
+                80,
+                36,
+                (50, -6),
+                damage=6,
+                kbx=11,
+                kby=8,
+                angle=30,
+                stun=12,
+                colour=(255, 245, 210),
+            )
+        )
+        self.left = self.add_hitbox(
+            Hitbox(
+                owner,
+                80,
+                36,
+                (-50, -6),
+                damage=6,
+                kbx=11,
+                kby=8,
+                angle=30,
+                stun=12,
+                colour=(255, 245, 210),
+            )
+        )
+        self.left.already_hit = (
+            self.right.already_hit
+        )  # someone in the middle is only hit once
         for hb in (self.right, self.left):
             hb.on_hit = owner.light_hit
 
@@ -3108,9 +4742,13 @@ class WingBurst(Move):
         on = 6 <= self.frame < 12
         self.right.set_active(on)
         self.left.set_active(on)
-        self.right.place(o.x, o.y, 1)                         # facing 1 for both: the offsets already put them on opposite sides...
+        self.right.place(
+            o.x, o.y, 1
+        )  # facing 1 for both: the offsets already put them on opposite sides...
         self.left.place(o.x, o.y, 1)
-        self.right.check(targets, 1)                          # ...and this knocks each victim AWAY from Angellica
+        self.right.check(
+            targets, 1
+        )  # ...and this knocks each victim AWAY from Angellica
         self.left.check(targets, -1)
         if self.cancelled:
             return
@@ -3121,14 +4759,42 @@ class WingBurst(Move):
 class GrabSlam(Move):
     """side + light: dash forward. Catch someone and she hops up (carrying them forward), then slams down:
     the landing sends out a wide hit around her. Miss and she has a long recovery."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 8
         self.target = None
         self.fall_frames = 0
-        self.grab = self.add_hitbox(Hitbox(owner, 48, 40, (28, 0), damage=3, kbx=0, kby=0, angle=0, stun=0, colour=(255, 245, 210)))
+        self.grab = self.add_hitbox(
+            Hitbox(
+                owner,
+                48,
+                40,
+                (28, 0),
+                damage=3,
+                kbx=0,
+                kby=0,
+                angle=0,
+                stun=0,
+                colour=(255, 245, 210),
+            )
+        )
         self.grab.on_hit = self._grabbed
-        self.slam = self.add_hitbox(Hitbox(owner, 150, 56, (0, 12), damage=14, kbx=12, kby=14, angle=60, stun=24, mode="radial", colour=(255, 245, 210)))
+        self.slam = self.add_hitbox(
+            Hitbox(
+                owner,
+                150,
+                56,
+                (0, 12),
+                damage=14,
+                kbx=12,
+                kby=14,
+                angle=60,
+                stun=24,
+                mode="radial",
+                colour=(255, 245, 210),
+            )
+        )
         self.slam.on_hit = owner.light_hit
 
     def _grabbed(self, target):
@@ -3136,7 +4802,7 @@ class GrabSlam(Move):
             self.target = target
             self.owner.light_hit(target)
 
-    def hold(self):                                           # keep the caught player pinned to her, helpless
+    def hold(self):  # keep the caught player pinned to her, helpless
         o, t = self.owner, self.target
         t.actionableTimer = 20
         t.NoGravTimer = 2
@@ -3164,16 +4830,16 @@ class GrabSlam(Move):
             o.NoGravTimer = 2
             self.grab.place(o.x, o.y, self.facing)
             self.grab.check(targets, self.facing)
-            if self.cancelled:                                # parried
+            if self.cancelled:  # parried
                 return
-            if self.target is not None:                       # caught someone: hop up and forward
+            if self.target is not None:  # caught someone: hop up and forward
                 self.grab.set_active(False)
                 self.state, self.timer = "rise", 16
                 o.x_velocity = 5 * self.facing
                 o.y_velocity = -9
                 o.NoGravTimer = 0
                 self.hold()
-            elif self.timer <= 0:                             # whiffed: long recovery
+            elif self.timer <= 0:  # whiffed: long recovery
                 self.state, self.timer = "recovery", 26
                 self.grab.set_active(False)
                 o.x_velocity = 2 * self.facing
@@ -3189,16 +4855,28 @@ class GrabSlam(Move):
             self.fall_frames += 1
             o.y_velocity = 18
             o.x_velocity = 3 * self.facing
-            if o.coyote_time == COYOTE_TIME or self.fall_frames > 120:     # landed (or safety timeout)
+            if (
+                o.coyote_time == COYOTE_TIME or self.fall_frames > 120
+            ):  # landed (or safety timeout)
                 t = self.target
-                self.target = None                            # let go BEFORE the slam hitbox, so cancel() doesn't undo its stun
+                self.target = None  # let go BEFORE the slam hitbox, so cancel() doesn't undo its stun
                 t.actionableTimer = 0
                 t.NoGravTimer = 0
                 o.x_velocity = 0
                 self.state, self.timer = "impact", 5
                 self.slam.set_active(True)
-                Particles.burst(o.x, o.y + 14, count=24, colour=[(255, 245, 210), (190, 225, 255)], direction=0, spread=160,
-                                speed=(2, 6), life=(10, 20), size=(2, 4), gravity=0.2)
+                Particles.burst(
+                    o.x,
+                    o.y + 14,
+                    count=24,
+                    colour=[(255, 245, 210), (190, 225, 255)],
+                    direction=0,
+                    spread=160,
+                    speed=(2, 6),
+                    life=(10, 20),
+                    size=(2, 4),
+                    gravity=0.2,
+                )
                 Sound.play("Heavy Hitter")
             else:
                 return
@@ -3213,13 +4891,15 @@ class GrabSlam(Move):
                 self.end()
                 return
 
-        if self.state == "impact" and self.slam.active:       # the slam's hits (including the landing frame itself)
+        if (
+            self.state == "impact" and self.slam.active
+        ):  # the slam's hits (including the landing frame itself)
             self.slam.place(o.x, o.y, 1)
             self.slam.check(targets, 1)
 
     def cancel(self):
         t = self.target
-        if t is not None:                                     # she got hit mid-carry: drop them
+        if t is not None:  # she got hit mid-carry: drop them
             self.target = None
             t.actionableTimer = 0
             t.NoGravTimer = 0
@@ -3229,13 +4909,28 @@ class GrabSlam(Move):
 class AscendSurge(Move):
     """up + heavy: a short prepare, then she surges upward with a hitbox around her.
     Hold left or right during the prepare to tilt the surge a little that way."""
-    MAX_TILT = 25                 # degrees away from straight up
+
+    MAX_TILT = 25  # degrees away from straight up
 
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 16
         self.tilt = 0
-        self.hitbox = self.add_hitbox(Hitbox(owner, 64, 64, (0, 0), damage=9, kbx=8, kby=11, angle=80, stun=16, mode="radial", colour=(255, 245, 210)))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner,
+                64,
+                64,
+                (0, 0),
+                damage=9,
+                kbx=8,
+                kby=11,
+                angle=80,
+                stun=16,
+                mode="radial",
+                colour=(255, 245, 210),
+            )
+        )
         self.hitbox.on_hit = owner.light_hit
         owner.surges -= 1
 
@@ -3249,10 +4944,20 @@ class AscendSurge(Move):
             o.NoGravTimer = 2
             steer = (1 if o.held("right") else 0) - (1 if o.held("left") else 0)
             if steer:
-                self.tilt = steer * self.MAX_TILT             # the last direction you held wins
+                self.tilt = steer * self.MAX_TILT  # the last direction you held wins
             a = math.radians(self.tilt)
-            Particles.burst(o.x + 22 * math.sin(a), o.y - 22 * math.cos(a), count=1, colour=(255, 255, 255),
-                            direction=self.tilt, spread=10, speed=(1, 2), life=(6, 10), size=(2, 3), gravity=0)
+            Particles.burst(
+                o.x + 22 * math.sin(a),
+                o.y - 22 * math.cos(a),
+                count=1,
+                colour=(255, 255, 255),
+                direction=self.tilt,
+                spread=10,
+                speed=(1, 2),
+                life=(6, 10),
+                size=(2, 3),
+                gravity=0,
+            )
             if self.timer <= 0:
                 self.state, self.timer = "surge", 16
                 self.hitbox.set_active(True)
@@ -3279,34 +4984,48 @@ class AscendSurge(Move):
                 self.end()
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: ANGELLICA
-#==========================================================
+# ==========================================================
+
 
 class Angellica(Player):
-
     sprite_name = "Angellica"
     preview = "Angellica"
     title = "Angellica"
     blurb = "Low gravity angel that uses light as a resource."
 
     MAX_LIGHT = 3
-    MAX_SURGES = 1                # up + heavy uses between touching the floor
+    MAX_SURGES = 1  # up + heavy uses between touching the floor
     SEG_W, SEG_GAP = 30, 4
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
-        self.gravity = 0.28                       # passive: reduced gravity...
-        self.max_dash_charges = 2                 # ...and two air dashes
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
+        self.gravity = 0.28  # passive: reduced gravity...
+        self.max_dash_charges = 2  # ...and two air dashes
         self.light = self.MAX_LIGHT
         self.surges = self.MAX_SURGES
-        self.regain_lock = 0                      # frames after a refill where hits can't refill again (so 3 orbs landing together = 1 bar)
-        self.deny_timer = 0                       # flashes the bar red when you can't afford a move
-        self.field = None                         # her current gravity field (a new one replaces it)
+        self.regain_lock = 0  # frames after a refill where hits can't refill again (so 3 orbs landing together = 1 bar)
+        self.deny_timer = 0  # flashes the bar red when you can't afford a move
+        self.field = None  # her current gravity field (a new one replaces it)
         self.effects = []
         self.hud_tick = 0
 
-    #---------------- passive: the light bar ----------------
+    # ---------------- passive: the light bar ----------------
 
     def light_hit(self, target):
         """Called by every hitbox of an attack that does NOT cost light. Hitting someone while she's airborne refills a bar."""
@@ -3314,8 +5033,16 @@ class Angellica(Player):
         if airborne and self.regain_lock == 0 and self.light < self.MAX_LIGHT:
             self.light += 1
             self.regain_lock = 30
-            Particles.burst(self.x, self.y, count=12, colour=[(255, 240, 170), (255, 255, 255)],
-                            speed=(2, 5), life=(10, 20), size=(2, 4), gravity=-0.05)
+            Particles.burst(
+                self.x,
+                self.y,
+                count=12,
+                colour=[(255, 240, 170), (255, 255, 255)],
+                speed=(2, 5),
+                life=(10, 20),
+                size=(2, 4),
+                gravity=-0.05,
+            )
 
     def spend(self, amount):
         if self.light < amount:
@@ -3324,7 +5051,9 @@ class Angellica(Player):
         self.light -= amount
         return True
 
-    def free(self, move):                         # tags a move as "costs no light", so landing it in the air refills a bar
+    def free(
+        self, move
+    ):  # tags a move as "costs no light", so landing it in the air refills a bar
         for hb in move.hitboxes:
             hb.on_hit = self.light_hit
         return move
@@ -3336,7 +5065,7 @@ class Angellica(Player):
 
     def on_hit(self):
         super().on_hit()
-        self.clear_orbs()                         # orbs that haven't fired yet pop when she's hit
+        self.clear_orbs()  # orbs that haven't fired yet pop when she's hit
 
     def reset_state(self):
         super().reset_state()
@@ -3346,14 +5075,16 @@ class Angellica(Player):
         self.clear_orbs()
 
     def handle_movement(self, currentLevel):
-        if self.deny_timer > 0: self.deny_timer -= 1
+        if self.deny_timer > 0:
+            self.deny_timer -= 1
         if self.coyote_time == COYOTE_TIME:
             self.surges = self.MAX_SURGES
         return super().handle_movement(currentLevel)
 
     def update_attack(self, targets):
         super().update_attack(targets)
-        if self.regain_lock > 0: self.regain_lock -= 1
+        if self.regain_lock > 0:
+            self.regain_lock -= 1
         for effect in self.effects[:]:
             effect.update(targets)
             if effect.done:
@@ -3364,13 +5095,24 @@ class Angellica(Player):
             effect.delete()
         self.effects.clear()
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
 
     def make_hud(self, x, y):
         total = self.MAX_LIGHT * self.SEG_W + (self.MAX_LIGHT - 1) * self.SEG_GAP
         left = x - total / 2 + self.SEG_W / 2
-        self.segs = [Box(self.SEG_W, 10, (255, 235, 140), left + i * (self.SEG_W + self.SEG_GAP), y, border=2, border_colour="black", radius=3)
-                     for i in range(self.MAX_LIGHT)]
+        self.segs = [
+            Box(
+                self.SEG_W,
+                10,
+                (255, 235, 140),
+                left + i * (self.SEG_W + self.SEG_GAP),
+                y,
+                border=2,
+                border_colour="black",
+                radius=3,
+            )
+            for i in range(self.MAX_LIGHT)
+        ]
         self.label = Text("LIGHT", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2)
         self.hud_sprites = self.segs + [self.label]
 
@@ -3380,11 +5122,14 @@ class Angellica(Player):
             if i < self.light:
                 seg.colour, seg.alpha = (255, 235, 140), 255
             elif self.deny_timer > 0:
-                seg.colour, seg.alpha = (230, 60, 60), 255            # red flash: "can't afford that!"
+                seg.colour, seg.alpha = (
+                    (230, 60, 60),
+                    255,
+                )  # red flash: "can't afford that!"
             else:
                 seg.colour, seg.alpha = (255, 235, 140), 40
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -3420,60 +5165,156 @@ class Angellica(Player):
                 if not self.try_riposte(targets):
                     self.orbs()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
-    def gravity_zone(self):   # neutral + heavy (1 bar): a big area where everyone falls slower
+    def gravity_zone(
+        self,
+    ):  # neutral + heavy (1 bar): a big area where everyone falls slower
         if not self.spend(1):
             return
+
         def fire(owner):
             if owner.field is not None:
-                owner.field.delete()                      # only one at a time
+                owner.field.delete()  # only one at a time
             owner.field = GravityField(owner, owner.x, owner.y)
             owner.effects.append(owner.field)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=12, active=0, recovery=14,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def light_pillar(self):   # down + heavy (1 bar): a full-height column of light in front of her that lingers
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=12,
+                active=0,
+                recovery=14,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def light_pillar(
+        self,
+    ):  # down + heavy (1 bar): a full-height column of light in front of her that lingers
         if not self.spend(1):
             return
+
         def fire(owner):
             x = max(60, min(level.width - 60, owner.x + 100 * owner.facing))
             owner.effects.append(LightPillar(owner, x, owner.facing))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=12, active=0, recovery=16,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def ascend(self):         # up + heavy (free, but once per floor touch): prepare, then surge up (see AscendSurge)
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=12,
+                active=0,
+                recovery=16,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def ascend(
+        self,
+    ):  # up + heavy (free, but once per floor touch): prepare, then surge up (see AscendSurge)
         if self.surges > 0:
             self.start_attack(AscendSurge(self))
 
-    def starball(self):       # side + heavy (all 3 bars): a ball that coasts to a stop, then a long growing explosion
+    def starball(
+        self,
+    ):  # side + heavy (all 3 bars): a ball that coasts to a stop, then a long growing explosion
         if not self.spend(self.MAX_LIGHT):
             return
+
         def fire(owner):
-            owner.effects.append(Starball(owner, owner.x + 20 * owner.facing, owner.y - 2, owner.facing))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=14, active=0, recovery=24,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            owner.effects.append(
+                Starball(owner, owner.x + 20 * owner.facing, owner.y - 2, owner.facing)
+            )
 
-    #---------------- LIGHT ----------------
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=14,
+                active=0,
+                recovery=24,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    def wings(self):          # down + light: wings out on both sides
+    # ---------------- LIGHT ----------------
+
+    def wings(self):  # down + light: wings out on both sides
         self.start_attack(WingBurst(self))
 
-    def column(self):         # up + light: a column straight up
-        self.start_attack(self.free(Attack(self, width=34, height=250, offset=(0, -135), startup=8, active=6, recovery=12,
-                                           damage=7, knockbackx=3, knockbacky=13, angle=90, stun=14)))
+    def column(self):  # up + light: a column straight up
+        self.start_attack(
+            self.free(
+                Attack(
+                    self,
+                    width=34,
+                    height=250,
+                    offset=(0, -135),
+                    startup=8,
+                    active=6,
+                    recovery=12,
+                    damage=7,
+                    knockbackx=3,
+                    knockbacky=13,
+                    angle=90,
+                    stun=14,
+                )
+            )
+        )
 
-    def grab_slam(self):      # side + light: dash grab into a slam
+    def grab_slam(self):  # side + light: dash grab into a slam
         self.start_attack(GrabSlam(self))
 
-    def orbs(self):           # neutral + light: three orbs rise, track, lock on, pause, then fire
+    def orbs(
+        self,
+    ):  # neutral + light: three orbs rise, track, lock on, pause, then fire
         def fire(owner):
             for ox, oy, delay in ((-34, -44, 0), (0, -62, 6), (34, -44, 12)):
                 owner.effects.append(Orb(owner, ox, oy, delay))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=8, active=0, recovery=14,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-#==========================================================
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=8,
+                active=0,
+                recovery=14,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+
+# ==========================================================
 # CHARACTER: THE WATCHER - portals, tentacles and special moves
 #   (paste this whole block ABOVE the "All character list" / CHARACTERS dict, then add
 #    "The Watcher": Watcher   to CHARACTERS. The other edits are listed in the chat message.)
@@ -3484,10 +5325,10 @@ class Angellica(Player):
 #   portal_slices()  - the bits of a melee hitbox that have poked THROUGH a portal
 #   SpikeTentacle / TentacleBarrage / TentacleLift - multi-stage moves
 #   TentacleBall - the side-heavy projectile with four tentacles
-#==========================================================
+# ==========================================================
 
-PORTAL_COLOURS = [(60, 140, 255), (255, 150, 40)]     # portal 1 = blue, portal 2 = orange
-portal_sets = []                                      # every Watcher's PortalSet (only sets with BOTH portals out do anything)
+PORTAL_COLOURS = [(60, 140, 255), (255, 150, 40)]  # portal 1 = blue, portal 2 = orange
+portal_sets = []  # every Watcher's PortalSet (only sets with BOTH portals out do anything)
 
 
 class Portal:
@@ -3495,8 +5336,18 @@ class Portal:
 
     def __init__(self, index, x, y):
         self.index, self.x, self.y = index, x, y
-        self.box = Box(self.W, self.H, PORTAL_COLOURS[index], x, y, alpha=170,
-                       border=3, border_colour="white", radius=11, fixed=False)
+        self.box = Box(
+            self.W,
+            self.H,
+            PORTAL_COLOURS[index],
+            x,
+            y,
+            alpha=170,
+            border=3,
+            border_colour="white",
+            radius=11,
+            fixed=False,
+        )
 
     def delete(self):
         self.box.delete()
@@ -3509,12 +5360,30 @@ class PortalSet:
 
     def place(self, index, x, y):
         self.slots[index] = Portal(index, x, y)
-        Particles.burst(x, y, count=18, colour=PORTAL_COLOURS[index], speed=(2, 5), life=(10, 22), size=(2, 4), gravity=0)
+        Particles.burst(
+            x,
+            y,
+            count=18,
+            colour=PORTAL_COLOURS[index],
+            speed=(2, 5),
+            life=(10, 22),
+            size=(2, 4),
+            gravity=0,
+        )
 
     def remove(self, index):
         portal = self.slots[index]
         if portal is not None:
-            Particles.burst(portal.x, portal.y, count=18, colour=PORTAL_COLOURS[index], speed=(2, 5), life=(10, 22), size=(2, 4), gravity=0)
+            Particles.burst(
+                portal.x,
+                portal.y,
+                count=18,
+                colour=PORTAL_COLOURS[index],
+                speed=(2, 5),
+                life=(10, 22),
+                size=(2, 4),
+                gravity=0,
+            )
             portal.delete()
             self.slots[index] = None
 
@@ -3522,11 +5391,19 @@ class PortalSet:
         self.remove(0)
         self.remove(1)
 
-    def ambient(self):                                    # a little shimmer so you can see where they are
+    def ambient(self):  # a little shimmer so you can see where they are
         for portal in self.slots:
             if portal is not None:
-                Particles.burst(portal.x, portal.y + random_number(-40, 40), count=1, colour=PORTAL_COLOURS[portal.index],
-                                speed=(0.3, 1), life=(10, 20), size=(2, 3), gravity=0)
+                Particles.burst(
+                    portal.x,
+                    portal.y + random_number(-40, 40),
+                    count=1,
+                    colour=PORTAL_COLOURS[portal.index],
+                    speed=(0.3, 1),
+                    life=(10, 20),
+                    size=(2, 3),
+                    gravity=0,
+                )
 
 
 def portal_transit(obj, old_x, old_y, fits):
@@ -3539,19 +5416,32 @@ def portal_transit(obj, old_x, old_y, fits):
             continue
         for src, dst in ((a, b), (b, a)):
             before, after = old_x - src.x, obj.x - src.x
-            if before == 0 or before * after > 0:         # started on the line, or never crossed it
+            if (
+                before == 0 or before * after > 0
+            ):  # started on the line, or never crossed it
                 continue
             t = before / (before - after)
             cross_y = old_y + (obj.y - old_y) * t
-            if abs(cross_y - src.y) > Portal.H / 2:       # went over or under the portal
+            if abs(cross_y - src.y) > Portal.H / 2:  # went over or under the portal
                 continue
             direction = 1 if before < 0 else -1
-            new_x = dst.x + direction * max(abs(after), 1)    # however far it had gone past the first portal, it is that far out of the second
+            new_x = (
+                dst.x + direction * max(abs(after), 1)
+            )  # however far it had gone past the first portal, it is that far out of the second
             new_y = obj.y + (dst.y - src.y)
             if not fits(new_x, new_y):
                 continue
             for portal in (src, dst):
-                Particles.burst(portal.x, obj.y, count=8, colour=PORTAL_COLOURS[portal.index], speed=(1, 4), life=(8, 16), size=(2, 3), gravity=0)
+                Particles.burst(
+                    portal.x,
+                    obj.y,
+                    count=8,
+                    colour=PORTAL_COLOURS[portal.index],
+                    speed=(1, 4),
+                    life=(8, 16),
+                    size=(2, 3),
+                    gravity=0,
+                )
             obj.x, obj.y = new_x, new_y
             return True
     return False
@@ -3598,40 +5488,63 @@ def floor_below(x, y, limit=240):
     return None
 
 
-#---------------- moves ----------------
+# ---------------- moves ----------------
+
 
 class SpikeTentacle(Move):
     """A tentacle that bursts out of nowhere in front of the Watcher and grows along one axis.
     up=True : rises out of the FLOOR just in front of him and spikes UP.
     up=False: drops out of THIN AIR above and in front of him and spikes DOWN."""
+
     def __init__(self, owner, up):
         super().__init__(owner)
         self.up = up
         self.frame = 0
         self.x = owner.x + 70 * self.facing
-        if level.is_solid(self.x, owner.y):               # a wall in the way: come up right under him instead
+        if level.is_solid(
+            self.x, owner.y
+        ):  # a wall in the way: come up right under him instead
             self.x = owner.x
         if up:
             self.startup, self.active, self.recovery = 12, 12, 16
             floor = floor_below(self.x, owner.y)
             self.anchor = floor if floor is not None else owner.y + 13
-            self.hitbox = self.add_hitbox(Hitbox(owner, 22, 20, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20))
+            self.hitbox = self.add_hitbox(
+                Hitbox(
+                    owner, 22, 20, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20
+                )
+            )
         else:
             self.startup, self.active, self.recovery = 14, 10, 14
             self.anchor = owner.y - 55
-            self.hitbox = self.add_hitbox(Hitbox(owner, 20, 20, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18))
+            self.hitbox = self.add_hitbox(
+                Hitbox(
+                    owner, 20, 20, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18
+                )
+            )
         self.total_frames = self.startup + self.active + self.recovery
 
     def update(self, targets):
         age = self.frame - self.startup
-        if self.frame == 3:                               # a little warning where it will appear
-            Particles.burst(self.x, self.anchor, count=8, colour=[(150, 70, 200), (90, 40, 130)], speed=(1, 3), life=(10, 18), size=(2, 3), gravity=0.05)
+        if self.frame == 3:  # a little warning where it will appear
+            Particles.burst(
+                self.x,
+                self.anchor,
+                count=8,
+                colour=[(150, 70, 200), (90, 40, 130)],
+                speed=(1, 3),
+                life=(10, 18),
+                size=(2, 3),
+                gravity=0.05,
+            )
         if 0 <= age < self.active:
-            height = min(100, 30 + 18 * age)              # it grows out
+            height = min(100, 30 + 18 * age)  # it grows out
             self.hitbox.set_active(True)
             self.hitbox.zone.height = height
             self.hitbox.zone.x = self.x
-            self.hitbox.zone.y = self.anchor - height / 2 if self.up else self.anchor + height / 2
+            self.hitbox.zone.y = (
+                self.anchor - height / 2 if self.up else self.anchor + height / 2
+            )
             self.hitbox.check(targets, self.facing)
         else:
             self.hitbox.set_active(False)
@@ -3642,6 +5555,7 @@ class SpikeTentacle(Move):
 
 class TentacleBarrage(Move):
     """side + light: after a long wind-up, three tentacles lash out horizontally, one above the other."""
+
     START, ACTIVE, TOTAL = 18, 8, 42
     ROWS = (-22, 0, 22)
 
@@ -3649,10 +5563,14 @@ class TentacleBarrage(Move):
         super().__init__(owner)
         self.total_frames = self.TOTAL
         self.frame = 0
-        shared = set()                                    # a victim is only hit by one of the three
+        shared = set()  # a victim is only hit by one of the three
         self.tents = []
         for dy in self.ROWS:
-            hb = self.add_hitbox(Hitbox(owner, 20, 16, (30, dy), damage=5, kbx=11, kby=6, angle=20, stun=12))
+            hb = self.add_hitbox(
+                Hitbox(
+                    owner, 20, 16, (30, dy), damage=5, kbx=11, kby=6, angle=20, stun=12
+                )
+            )
             hb.already_hit = shared
             self.tents.append(hb)
 
@@ -3661,7 +5579,7 @@ class TentacleBarrage(Move):
         age = self.frame - self.START
         on = 0 <= age < self.ACTIVE
         length = min(150, 40 + 30 * age) if on else 0
-        for hb in self.tents:                             # switch them ALL on before any of them checks (they share one "already hit" set)
+        for hb in self.tents:  # switch them ALL on before any of them checks (they share one "already hit" set)
             hb.set_active(on)
             if on:
                 hb.zone.width = length
@@ -3676,19 +5594,22 @@ class TentacleBarrage(Move):
 
 class TentacleLift(Move):
     """up + heavy: a tentacle pushes up from beneath him and shoves him skyward (a recovery move)."""
+
     STARTUP, ACTIVE, RECOVERY = 5, 12, 8
 
     def __init__(self, owner):
         super().__init__(owner)
         self.total_frames = self.STARTUP + self.ACTIVE + self.RECOVERY
         self.frame = 0
-        self.hitbox = self.add_hitbox(Hitbox(owner, 20, 20, (0, 24), damage=4, kbx=2, kby=8, angle=-80, stun=10))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 20, 20, (0, 24), damage=4, kbx=2, kby=8, angle=-80, stun=10)
+        )
         owner.lifts -= 1
 
     def update(self, targets):
         o = self.owner
         age = self.frame - self.STARTUP
-        if age < 0:                                       # hang for a moment while it gathers
+        if age < 0:  # hang for a moment while it gathers
             o.y_velocity = 0
             o.NoGravTimer = 2
         elif age == 0:
@@ -3698,7 +5619,10 @@ class TentacleLift(Move):
             height = min(80, 24 + 14 * age)
             self.hitbox.set_active(True)
             self.hitbox.zone.height = height
-            self.hitbox.offset = (0, 14 + height / 2)     # hangs below his feet, growing downward
+            self.hitbox.offset = (
+                0,
+                14 + height / 2,
+            )  # hangs below his feet, growing downward
             self.hitbox.place(o.x, o.y, self.facing)
             self.hitbox.check(targets, self.facing)
         else:
@@ -3711,6 +5635,7 @@ class TentacleLift(Move):
 class TentacleBall:
     """side + heavy: a ball that sails out; shortly after it's thrown, four tentacles strike out of it (up, down, left, right),
     hold for a moment, and retract. It goes through portals like any other projectile."""
+
     STRIKE_AT, EXTEND, HOLD, RETRACT = 14, 6, 8, 8
     LENGTH, THICK = 95, 14
 
@@ -3719,14 +5644,43 @@ class TentacleBall:
         self.vx, self.vy = 11 * direction, -1
         self.t = 0
         self.done = False
-        self.box = Box(18, 18, (150, 70, 200), x, y, border=3, border_colour="black", radius=9, fixed=False)
-        self.body = Hitbox(owner, 18, 18, (0, 0), damage=3, kbx=5, kby=4, angle=25, stun=8)
-        self.body.projectile = _NoReflect()               # a parry blocks it, but doesn't stun the Watcher
+        self.box = Box(
+            18,
+            18,
+            (150, 70, 200),
+            x,
+            y,
+            border=3,
+            border_colour="black",
+            radius=9,
+            fixed=False,
+        )
+        self.body = Hitbox(
+            owner, 18, 18, (0, 0), damage=3, kbx=5, kby=4, angle=25, stun=8
+        )
+        self.body.projectile = (
+            _NoReflect()
+        )  # a parry blocks it, but doesn't stun the Watcher
         self.body.set_active(True)
-        shared = set()                                    # one victim, one tentacle hit
-        self.arms = []                                    # (hitbox, direction x, direction y, facing used for knockback)
-        for (dx, dy), face, angle, kbx, kby in [((1, 0), 1, 25, 9, 7), ((-1, 0), -1, 25, 9, 7), ((0, -1), 1, 90, 3, 11), ((0, 1), 1, -80, 3, 10)]:
-            hb = Hitbox(owner, self.THICK, self.THICK, (0, 0), damage=6, kbx=kbx, kby=kby, angle=angle, stun=12)
+        shared = set()  # one victim, one tentacle hit
+        self.arms = []  # (hitbox, direction x, direction y, facing used for knockback)
+        for (dx, dy), face, angle, kbx, kby in [
+            ((1, 0), 1, 25, 9, 7),
+            ((-1, 0), -1, 25, 9, 7),
+            ((0, -1), 1, 90, 3, 11),
+            ((0, 1), 1, -80, 3, 10),
+        ]:
+            hb = Hitbox(
+                owner,
+                self.THICK,
+                self.THICK,
+                (0, 0),
+                damage=6,
+                kbx=kbx,
+                kby=kby,
+                angle=angle,
+                stun=12,
+            )
             hb.projectile = _NoReflect()
             hb.already_hit = shared
             self.arms.append((hb, dx, dy, face))
@@ -3764,10 +5718,17 @@ class TentacleBall:
         self.body.check(victims, self.facing)
 
         reach = max(0, self.reach())
-        for hb, dx, dy, face in self.arms:                # on first, THEN check (they share a hit set)
+        for (
+            hb,
+            dx,
+            dy,
+            face,
+        ) in self.arms:  # on first, THEN check (they share a hit set)
             hb.set_active(reach > 0)
             if reach > 0:
-                hb.zone.width, hb.zone.height = (reach, self.THICK) if dx else (self.THICK, reach)
+                hb.zone.width, hb.zone.height = (
+                    (reach, self.THICK) if dx else (self.THICK, reach)
+                )
                 hb.zone.x = self.x + dx * (9 + reach / 2)
                 hb.zone.y = self.y + dy * (9 + reach / 2)
         for hb, dx, dy, face in self.arms:
@@ -3785,21 +5746,37 @@ class TentacleBall:
             self.box.delete()
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: THE WATCHER
-#==========================================================
+# ==========================================================
+
 
 class Watcher(Player):
-
     title = "The Watcher"
     blurb = "Portal magician. also fuck doorman"
 
-    PORTAL_COOLDOWN = 45            # frames before a portal that was just retrieved can be placed again
-    MAX_LIFTS = 1                   # up + heavy uses between touching the floor
+    PORTAL_COOLDOWN = (
+        45  # frames before a portal that was just retrieved can be placed again
+    )
+    MAX_LIFTS = 1  # up + heavy uses between touching the floor
     SEG_W, SEG_GAP = 40, 6
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
         self.portals = PortalSet(self)
         portal_sets.append(self.portals)
         self.portal_cd = [0, 0]
@@ -3808,22 +5785,24 @@ class Watcher(Player):
         self.effects = []
         self.tick = 0
 
-    #---------------- portals ----------------
+    # ---------------- portals ----------------
 
     def portal_spot(self):
         """Where a portal goes: in front of him, standing on the floor level of his feet, pulled back if a wall is in the way."""
         y = self.y + 13 - Portal.H / 2
         for dist in (90, 70, 50, 30, 0):
             x = self.x + dist * self.facing
-            blocked = any(level.is_solid(x + dx, y + dy)
-                          for dx in (-Portal.W / 2, 0, Portal.W / 2)
-                          for dy in (-Portal.H / 2 + 2, 0, Portal.H / 2 - 2))
+            blocked = any(
+                level.is_solid(x + dx, y + dy)
+                for dx in (-Portal.W / 2, 0, Portal.W / 2)
+                for dy in (-Portal.H / 2 + 2, 0, Portal.H / 2 - 2)
+            )
             if not blocked:
                 return x, y
         return self.x, y
 
     def toggle_portal(self, index):
-        if self.portals.slots[index] is not None:         # already out: retrieve it
+        if self.portals.slots[index] is not None:  # already out: retrieve it
             self.portals.remove(index)
             self.portal_cd[index] = self.PORTAL_COOLDOWN
         elif self.portal_cd[index] == 0:
@@ -3834,8 +5813,10 @@ class Watcher(Player):
 
     def handle_movement(self, currentLevel):
         for i in range(2):
-            if self.portal_cd[i] > 0: self.portal_cd[i] -= 1
-        if self.deny_timer > 0: self.deny_timer -= 1
+            if self.portal_cd[i] > 0:
+                self.portal_cd[i] -= 1
+        if self.deny_timer > 0:
+            self.deny_timer -= 1
         if self.coyote_time == COYOTE_TIME:
             self.lifts = self.MAX_LIFTS
         return super().handle_movement(currentLevel)
@@ -3864,28 +5845,41 @@ class Watcher(Player):
         if self.portals in portal_sets:
             portal_sets.remove(self.portals)
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
 
-    def make_hud(self, x, y):             # two boxes: portal 1 (blue) and portal 2 (orange)
+    def make_hud(self, x, y):  # two boxes: portal 1 (blue) and portal 2 (orange)
         total = 2 * self.SEG_W + self.SEG_GAP
         left = x - total / 2 + self.SEG_W / 2
-        self.segs = [Box(self.SEG_W, 10, PORTAL_COLOURS[i], left + i * (self.SEG_W + self.SEG_GAP), y, border=2, border_colour="black", radius=3)
-                     for i in range(2)]
-        self.label = Text("PORTALS", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2)
+        self.segs = [
+            Box(
+                self.SEG_W,
+                10,
+                PORTAL_COLOURS[i],
+                left + i * (self.SEG_W + self.SEG_GAP),
+                y,
+                border=2,
+                border_colour="black",
+                radius=3,
+            )
+            for i in range(2)
+        ]
+        self.label = Text(
+            "PORTALS", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2
+        )
         self.hud_sprites = self.segs + [self.label]
 
     def update_hud(self):
         for i, seg in enumerate(self.segs):
-            if self.portals.slots[i] is not None:         # solid: this portal is out
+            if self.portals.slots[i] is not None:  # solid: this portal is out
                 seg.colour, seg.alpha = PORTAL_COLOURS[i], 255
-            elif self.portal_cd[i] > 0:                   # grey: just retrieved, recharging
+            elif self.portal_cd[i] > 0:  # grey: just retrieved, recharging
                 seg.colour, seg.alpha = (120, 120, 120), 160
             elif self.deny_timer > 0:
                 seg.colour, seg.alpha = (230, 60, 60), 255
-            else:                                         # faded: ready to place
+            else:  # faded: ready to place
                 seg.colour, seg.alpha = PORTAL_COLOURS[i], 40
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -3921,59 +5915,133 @@ class Watcher(Player):
                 if not self.try_riposte(targets):
                     self.floor_tentacle()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
     def _portal_move(self, index):
         if self.portals.slots[index] is None and self.portal_cd[index] > 0:
-            self.deny_timer = 20                          # still recharging
+            self.deny_timer = 20  # still recharging
             return
+
         def fire(owner):
             owner.toggle_portal(index)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=6, active=0, recovery=8,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
 
-    def portal_one(self):     # neutral + heavy: place portal 1, or retrieve it if it's already out
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=6,
+                active=0,
+                recovery=8,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def portal_one(
+        self,
+    ):  # neutral + heavy: place portal 1, or retrieve it if it's already out
         self._portal_move(0)
 
-    def portal_two(self):     # down + heavy: place portal 2, or retrieve it if it's already out
+    def portal_two(
+        self,
+    ):  # down + heavy: place portal 2, or retrieve it if it's already out
         self._portal_move(1)
 
-    def tentacle_lift(self):  # up + heavy: a tentacle under him shoves him upward (once per floor touch)
+    def tentacle_lift(
+        self,
+    ):  # up + heavy: a tentacle under him shoves him upward (once per floor touch)
         if self.lifts > 0:
             self.start_attack(TentacleLift(self))
 
-    def tentacle_ball(self):  # side + heavy: throw a ball that sprouts four tentacles shortly after
+    def tentacle_ball(
+        self,
+    ):  # side + heavy: throw a ball that sprouts four tentacles shortly after
         def fire(owner):
-            owner.effects.append(TentacleBall(owner, owner.x + 20 * owner.facing, owner.y - 4, owner.facing))
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=12, active=0, recovery=16,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            owner.effects.append(
+                TentacleBall(
+                    owner, owner.x + 20 * owner.facing, owner.y - 4, owner.facing
+                )
+            )
 
-    #---------------- LIGHT ----------------
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=12,
+                active=0,
+                recovery=16,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
-    def big_swipe(self):      # up + light: a big box a little in front of and above him, launches upward
-        self.start_attack(Attack(self, width=90, height=110, offset=(25, -55), startup=8, active=5, recovery=12,
-                                 damage=7, knockbackx=4, knockbacky=13, angle=90, stun=14))
+    # ---------------- LIGHT ----------------
 
-    def tentacle_barrage(self):   # side + light: three tentacles lash out sideways after a long startup
+    def big_swipe(
+        self,
+    ):  # up + light: a big box a little in front of and above him, launches upward
+        self.start_attack(
+            Attack(
+                self,
+                width=90,
+                height=110,
+                offset=(25, -55),
+                startup=8,
+                active=5,
+                recovery=12,
+                damage=7,
+                knockbackx=4,
+                knockbacky=13,
+                angle=90,
+                stun=14,
+            )
+        )
+
+    def tentacle_barrage(
+        self,
+    ):  # side + light: three tentacles lash out sideways after a long startup
         self.start_attack(TentacleBarrage(self))
 
-    def floor_tentacle(self):     # neutral + light: a tentacle bursts out of the floor just ahead, spikes upward
+    def floor_tentacle(
+        self,
+    ):  # neutral + light: a tentacle bursts out of the floor just ahead, spikes upward
         self.start_attack(SpikeTentacle(self, up=True))
 
-    def sky_tentacle(self):       # down + light: a tentacle from thin air above and ahead, spikes downward
+    def sky_tentacle(
+        self,
+    ):  # down + light: a tentacle from thin air above and ahead, spikes downward
         self.start_attack(SpikeTentacle(self, up=False))
 
-#==========================================================
-# CHARACTER: SION - special moves (multi-stage, so they get their own classes)
-#==========================================================
 
-#---------------- Sion tuning ----------------
-SION_MAX_PAIN = 200          # the most "Pain Trade" damage bonus he can hold. A full bar = the bat jumps
-SION_HEAL_BUDGET = 50        # the most damage he can heal away per stock (stops infinite healing)
-SION_POWER_PER_PAIN = 0.02   # each point of bonus = +1% damage on everything he hits (full bar = x2)
-SION_BAT_JUMPS = 4           # air jumps he has while the bar is full
-SION_MAX_RISES = 1           # up + heavy uses between touching the floor
-SION_BLOOD = (170, 0, 50)    # the colour of his hitboxes
+# ==========================================================
+# CHARACTER: SION - special moves (multi-stage, so they get their own classes)
+# ==========================================================
+
+# ---------------- Sion tuning ----------------
+SION_MAX_PAIN = (
+    200  # the most "Pain Trade" damage bonus he can hold. A full bar = the bat jumps
+)
+SION_HEAL_BUDGET = (
+    50  # the most damage he can heal away per stock (stops infinite healing)
+)
+SION_POWER_PER_PAIN = (
+    0.02  # each point of bonus = +1% damage on everything he hits (full bar = x2)
+)
+SION_BAT_JUMPS = 4  # air jumps he has while the bar is full
+SION_MAX_RISES = 1  # up + heavy uses between touching the floor
+SION_BLOOD = (170, 0, 50)  # the colour of his hitboxes
 
 
 def pain_colour(amount):
@@ -3988,20 +6056,23 @@ class PainTrade(Move):
     """Neutral + heavy. A number floats above him: left / right changes it (hold to go faster), heavy again locks it in,
     parry cancels. Positive = he takes that much damage and gains attack power. Negative = he heals (limited).
     Being hit while choosing cancels it with nothing applied."""
-    TIMEOUT = 360             # frames before it cancels itself
+
+    TIMEOUT = 360  # frames before it cancels itself
 
     def __init__(self, owner):
         super().__init__(owner)
         self.age = 0
         self.amount = 0
         self.hold = 0
-        self.number = Text("0", owner.x, owner.y - 66, 30, "white", outline=3, fixed=False)
+        self.number = Text(
+            "0", owner.x, owner.y - 66, 30, "white", outline=3, fixed=False
+        )
 
     def update(self, targets):
         o = self.owner
         self.age += 1
         o.x_velocity = 0
-        if o.coyote_time != COYOTE_TIME:          # in the air he hangs still while he decides
+        if o.coyote_time != COYOTE_TIME:  # in the air he hangs still while he decides
             o.y_velocity = 0
             o.NoGravTimer = 2
 
@@ -4012,11 +6083,11 @@ class PainTrade(Move):
         else:
             self.hold += 1
             if self.hold == 1:
-                step = 1                                          # a tap = 1
+                step = 1  # a tap = 1
             elif self.hold > 30 and self.hold % 3 == 0:
-                step = 5                                          # held a while = fast
+                step = 5  # held a while = fast
             elif self.hold > 10 and self.hold % 3 == 0:
-                step = 1                                          # held = steady
+                step = 1  # held = steady
         low, high = o.pain_limits()
         self.amount = max(low, min(high, self.amount + direction * step))
 
@@ -4024,11 +6095,13 @@ class PainTrade(Move):
         self.number.colour = pain_colour(self.amount)
         self.number.go_to(o.x, o.y - 66)
 
-        if self.age > 1 and o.pressed("heavy"):       # (age > 1 so the press that started the move doesn't also lock it)
+        if self.age > 1 and o.pressed(
+            "heavy"
+        ):  # (age > 1 so the press that started the move doesn't also lock it)
             o.apply_pain(self.amount)
             self.end(recovery=14)
         elif o.pressed("parry") or self.age >= self.TIMEOUT:
-            self.end(recovery=8)                      # cancelled, nothing applied
+            self.end(recovery=8)  # cancelled, nothing applied
 
     def cancel(self):
         if self.number is not None:
@@ -4040,6 +6113,7 @@ class PainTrade(Move):
 
 class BatTeleport(Move):
     """Side + heavy. He vanishes, three bats appear on the path ahead, then he reappears at the end of it."""
+
     STARTUP = 8
     VANISHED = 10
     DISTANCE = 230
@@ -4050,10 +6124,23 @@ class BatTeleport(Move):
         self.frame = 0
         self.start = (owner.x, owner.y)
         self.distance = 0
-        shared = set()                    # the same set for all three, so one victim is only hit once
+        shared = set()  # the same set for all three, so one victim is only hit once
         self.bats = []
         for i in range(self.BATS):
-            bat = self.add_hitbox(Hitbox(owner, 44, 36, (0, 0), damage=4, kbx=5, kby=6, angle=45, stun=12, colour=SION_BLOOD))
+            bat = self.add_hitbox(
+                Hitbox(
+                    owner,
+                    44,
+                    36,
+                    (0, 0),
+                    damage=4,
+                    kbx=5,
+                    kby=6,
+                    angle=45,
+                    stun=12,
+                    colour=SION_BLOOD,
+                )
+            )
             bat.already_hit = shared
             self.bats.append(bat)
 
@@ -4062,24 +6149,47 @@ class BatTeleport(Move):
         self.frame += 1
         o.hold_still()
 
-        if self.frame == self.STARTUP:                # vanish, and the bats appear along the route
+        if self.frame == self.STARTUP:  # vanish, and the bats appear along the route
             o.vanished = True
             self.distance = self.find_distance()
             for i, bat in enumerate(self.bats):
-                bat.offset = (self.distance * (i + 1) / (self.BATS + 1), -4 if i % 2 else 4)
+                bat.offset = (
+                    self.distance * (i + 1) / (self.BATS + 1),
+                    -4 if i % 2 else 4,
+                )
                 bat.set_active(True)
                 bat.place(self.start[0], self.start[1], self.facing)
-                Particles.burst(bat.zone.x, bat.zone.y, count=10, colour=[(60, 0, 20), SION_BLOOD, (20, 20, 20)],
-                                speed=(1, 4), life=(10, 20), size=(2, 4), gravity=0, drag=0.95)
+                Particles.burst(
+                    bat.zone.x,
+                    bat.zone.y,
+                    count=10,
+                    colour=[(60, 0, 20), SION_BLOOD, (20, 20, 20)],
+                    speed=(1, 4),
+                    life=(10, 20),
+                    size=(2, 4),
+                    gravity=0,
+                    drag=0.95,
+                )
         elif self.frame > self.STARTUP:
             for bat in self.bats:
                 bat.check(targets, self.facing)
 
-        if self.frame >= self.STARTUP + self.VANISHED:   # reappear at the end of the path
+        if (
+            self.frame >= self.STARTUP + self.VANISHED
+        ):  # reappear at the end of the path
             o.go_to(self.start[0] + self.distance * self.facing, self.start[1])
             o.vanished = False
-            Particles.burst(o.x, o.y, count=14, colour=[(60, 0, 20), SION_BLOOD], speed=(2, 6),
-                            life=(10, 22), size=(2, 4), gravity=0, drag=0.94)
+            Particles.burst(
+                o.x,
+                o.y,
+                count=14,
+                colour=[(60, 0, 20), SION_BLOOD],
+                speed=(2, 6),
+                life=(10, 22),
+                size=(2, 4),
+                gravity=0,
+                drag=0.94,
+            )
             self.end(recovery=16)
 
     def find_distance(self):
@@ -4091,13 +6201,14 @@ class BatTeleport(Move):
         return 0
 
     def cancel(self):
-        self.owner.vanished = False                   # hit while vanished: he's back, where he started
+        self.owner.vanished = False  # hit while vanished: he's back, where he started
         self.owner.NoGravTimer = 0
         super().cancel()
 
 
 class ShadowRise(Move):
     """Up + heavy. A hitbox forms above him and gravity stops pulling on him. A moment later he teleports into it."""
+
     HEIGHT = 300
     DELAY = 20
 
@@ -4105,7 +6216,20 @@ class ShadowRise(Move):
         super().__init__(owner)
         self.frame = 0
         self.spot = (owner.x, owner.y - self.HEIGHT)
-        self.box = self.add_hitbox(Hitbox(owner, 70, 70, (0, 0), damage=7, kbx=4, kby=12, angle=90, stun=16, colour=SION_BLOOD))
+        self.box = self.add_hitbox(
+            Hitbox(
+                owner,
+                70,
+                70,
+                (0, 0),
+                damage=7,
+                kbx=4,
+                kby=12,
+                angle=90,
+                stun=16,
+                colour=SION_BLOOD,
+            )
+        )
         self.box.place(self.spot[0], self.spot[1], 1)
         self.box.set_active(True)
         owner.rises -= 1
@@ -4118,12 +6242,23 @@ class ShadowRise(Move):
         self.box.check(targets, self.facing)
 
         if self.frame >= self.DELAY:
-            for rise in range(self.HEIGHT, 0, -10):       # as high as he fits (a ceiling can stop him short)
+            for rise in range(
+                self.HEIGHT, 0, -10
+            ):  # as high as he fits (a ceiling can stop him short)
                 if player_fits(o, o.x, o.y - rise):
                     o.go_to(o.x, o.y - rise)
                     break
-            Particles.burst(o.x, o.y, count=14, colour=[(60, 0, 20), SION_BLOOD], speed=(2, 6),
-                            life=(10, 22), size=(2, 4), gravity=0, drag=0.94)
+            Particles.burst(
+                o.x,
+                o.y,
+                count=14,
+                colour=[(60, 0, 20), SION_BLOOD],
+                speed=(2, 6),
+                life=(10, 22),
+                size=(2, 4),
+                gravity=0,
+                drag=0.94,
+            )
             self.end(recovery=10)
 
     def cancel(self):
@@ -4134,6 +6269,7 @@ class ShadowRise(Move):
 class SlashLine:
     """What his down light leaves behind: a moment after the hit, a big thin sideways hitbox appears where the victim is.
     Lives in Sion.effects, so it still goes off even though the move that made it has finished."""
+
     DELAY = 14
     ACTIVE = 6
 
@@ -4150,11 +6286,33 @@ class SlashLine:
             self.timer -= 1
             if self.timer > 0:
                 return
-            self.hitbox = Hitbox(self.owner, 420, 14, (0, 0), damage=7, kbx=5, kby=11, angle=75, stun=20, colour=SION_BLOOD)
+            self.hitbox = Hitbox(
+                self.owner,
+                420,
+                14,
+                (0, 0),
+                damage=7,
+                kbx=5,
+                kby=11,
+                angle=75,
+                stun=20,
+                colour=SION_BLOOD,
+            )
             self.hitbox.place(self.victim.x, self.victim.y, self.facing)
             self.hitbox.set_active(True)
-            Particles.burst(self.victim.x, self.victim.y, count=16, colour=[SION_BLOOD, (255, 255, 255)],
-                            direction=90, spread=10, speed=(6, 12), life=(6, 12), size=(2, 3), gravity=0, drag=0.9)
+            Particles.burst(
+                self.victim.x,
+                self.victim.y,
+                count=16,
+                colour=[SION_BLOOD, (255, 255, 255)],
+                direction=90,
+                spread=10,
+                speed=(6, 12),
+                life=(6, 12),
+                size=(2, 3),
+                gravity=0,
+                drag=0.9,
+            )
             return
         self.hitbox.check(targets, self.facing)
         self.life -= 1
@@ -4169,7 +6327,6 @@ class SlashLine:
 
 
 class Sion(Player):
-
     title = "Sion"
     blurb = "Vampire. Pays in blood for power."
 
@@ -4187,17 +6344,35 @@ class Sion(Player):
     def visible(self, value):
         self._shown = value
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
-        self.pain = 0                         # the Pain Trade damage bonus he currently holds (0 - SION_MAX_PAIN)
-        self.heal_left = SION_HEAL_BUDGET     # how much more he is allowed to heal this stock
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
+        self.pain = (
+            0  # the Pain Trade damage bonus he currently holds (0 - SION_MAX_PAIN)
+        )
+        self.heal_left = (
+            SION_HEAL_BUDGET  # how much more he is allowed to heal this stock
+        )
         self.rises = SION_MAX_RISES
         self.effects = []
 
-    #---------------- Pain Trade ----------------
+    # ---------------- Pain Trade ----------------
 
     @property
-    def power(self):                          # read by Hitbox.hit: multiplies everything he deals
+    def power(self):  # read by Hitbox.hit: multiplies everything he deals
         return 1 + self.pain * SION_POWER_PER_PAIN
 
     def pain_limits(self):
@@ -4208,24 +6383,40 @@ class Sion(Player):
         if amount > 0:
             self.health += amount
             self.pain = min(SION_MAX_PAIN, self.pain + amount)
-            Particles.burst(self.x, self.y, count=10 + amount // 3, colour=BLOOD, speed=(2, 7),
-                            life=(15, 30), size=(2, 4), gravity=0.1)
-            if self.pain >= SION_MAX_PAIN:    # full bar: bat form, extra jumps
+            Particles.burst(
+                self.x,
+                self.y,
+                count=10 + amount // 3,
+                colour=BLOOD,
+                speed=(2, 7),
+                life=(15, 30),
+                size=(2, 4),
+                gravity=0.1,
+            )
+            if self.pain >= SION_MAX_PAIN:  # full bar: bat form, extra jumps
                 self.max_jump_charges = SION_BAT_JUMPS
                 self.jump_charges = SION_BAT_JUMPS
         elif amount < 0:
             healed = min(-amount, self.health, self.heal_left)
             self.health -= healed
             self.heal_left -= healed
-            Particles.burst(self.x, self.y, count=10 + int(healed) // 3, colour=[(255, 255, 255), (255, 190, 190)],
-                            speed=(1, 4), life=(15, 30), size=(2, 4), gravity=-0.05)
+            Particles.burst(
+                self.x,
+                self.y,
+                count=10 + int(healed) // 3,
+                colour=[(255, 255, 255), (255, 190, 190)],
+                speed=(1, 4),
+                life=(15, 30),
+                size=(2, 4),
+                gravity=-0.05,
+            )
 
     def hold_still(self):
         self.x_velocity = 0
         self.y_velocity = 0
         self.NoGravTimer = 2
 
-    #---------------- housekeeping ----------------
+    # ---------------- housekeeping ----------------
 
     def handle_movement(self, currentLevel):
         if self.coyote_time == COYOTE_TIME:
@@ -4249,7 +6440,7 @@ class Sion(Player):
         self.pain = 0
         self.heal_left = SION_HEAL_BUDGET
         self.rises = SION_MAX_RISES
-        self.max_jump_charges = 1                 # before super(), which refills jumps up to this
+        self.max_jump_charges = 1  # before super(), which refills jumps up to this
         self.clear_effects()
         super().reset_state()
 
@@ -4257,17 +6448,30 @@ class Sion(Player):
         self.clear_effects()
         self.vanished = False
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
 
-    def make_hud(self, x, y):             # a bar of the damage bonus, with a lighter section previewing the number he's choosing
+    def make_hud(
+        self, x, y
+    ):  # a bar of the damage bonus, with a lighter section previewing the number he's choosing
         self.bar_left = x - self.BAR_WIDTH / 2
-        back = Box(self.BAR_WIDTH, 10, "black", x, y, alpha=120, border=2, border_colour="black")
+        back = Box(
+            self.BAR_WIDTH,
+            10,
+            "black",
+            x,
+            y,
+            alpha=120,
+            border=2,
+            border_colour="black",
+        )
         self.fill = Box(1, 10, SION_BLOOD, self.bar_left, y)
         self.preview = Box(1, 10, "white", self.bar_left, y, alpha=0)
         self.label = Text("PAIN", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2)
         self.hud_sprites = [back, self.fill, self.preview, self.label]
 
-    def _set_bar(self, box, start, end):  # start / end are 0-1 fractions of the bar; sprites sit by their centre
+    def _set_bar(
+        self, box, start, end
+    ):  # start / end are 0-1 fractions of the bar; sprites sit by their centre
         width = self.BAR_WIDTH * (end - start)
         if width < 1:
             box.alpha = 0
@@ -4278,15 +6482,21 @@ class Sion(Player):
     def update_hud(self):
         frac = self.pain / SION_MAX_PAIN
         self.fill.alpha = 255
-        self.fill.colour = (int(130 + 125 * frac), int(20 * (1 - frac)), int(40 * (1 - frac)))
+        self.fill.colour = (
+            int(130 + 125 * frac),
+            int(20 * (1 - frac)),
+            int(40 * (1 - frac)),
+        )
         self._set_bar(self.fill, 0, frac)
         move = self.current_attack
         pending = move.amount if isinstance(move, PainTrade) and move.amount > 0 else 0
         self.preview.alpha = 150
         self._set_bar(self.preview, frac, frac + pending / SION_MAX_PAIN)
-        self.label.text = "PAIN  MAX" if self.pain >= SION_MAX_PAIN else f"PAIN  +{int(self.pain)}%"
+        self.label.text = (
+            "PAIN  MAX" if self.pain >= SION_MAX_PAIN else f"PAIN  +{int(self.pain)}%"
+        )
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -4324,51 +6534,165 @@ class Sion(Player):
                 if not self.try_riposte(targets):
                     self.hook_slash()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
-    def pain_trade(self):     # neutral + heavy: pick a number, press heavy again to lock it in
+    def pain_trade(
+        self,
+    ):  # neutral + heavy: pick a number, press heavy again to lock it in
         self.start_attack(PainTrade(self))
 
-    def bat_teleport(self):   # side + heavy: vanish, three bats on the path, reappear ahead
+    def bat_teleport(
+        self,
+    ):  # side + heavy: vanish, three bats on the path, reappear ahead
         self.start_attack(BatTeleport(self))
 
-    def blood_fountain(self): # down + heavy: six blood drops spurt up and out, then rain down. Long recovery
+    def blood_fountain(
+        self,
+    ):  # down + heavy: six blood drops spurt up and out, then rain down. Long recovery
         def fire(owner):
             for side in (1, -1):
                 for angle, speed in ((50, 8), (68, 9), (84, 9)):
-                    drop = Hitbox(owner, 16, 16, (0, 0), damage=4, kbx=5, kby=5, angle=20, stun=10, colour=SION_BLOOD)
-                    Projectile(owner.x, owner.y - 10, owner.facing * side, speed=speed, lifetime=90,
-                               hitbox=drop, angle=angle, gravity=0.35)
-            Particles.burst(owner.x, owner.y - 10, count=18, colour=BLOOD, direction=0, spread=70,
-                            speed=(4, 9), life=(15, 30), size=(2, 4), gravity=0.3)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=10, active=0, recovery=45,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+                    drop = Hitbox(
+                        owner,
+                        16,
+                        16,
+                        (0, 0),
+                        damage=4,
+                        kbx=5,
+                        kby=5,
+                        angle=20,
+                        stun=10,
+                        colour=SION_BLOOD,
+                    )
+                    Projectile(
+                        owner.x,
+                        owner.y - 10,
+                        owner.facing * side,
+                        speed=speed,
+                        lifetime=90,
+                        hitbox=drop,
+                        angle=angle,
+                        gravity=0.35,
+                    )
+            Particles.burst(
+                owner.x,
+                owner.y - 10,
+                count=18,
+                colour=BLOOD,
+                direction=0,
+                spread=70,
+                speed=(4, 9),
+                life=(15, 30),
+                size=(2, 4),
+                gravity=0.3,
+            )
 
-    def shadow_rise(self):    # up + heavy: hitbox above him, no gravity, then he teleports into it
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=10,
+                active=0,
+                recovery=45,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def shadow_rise(
+        self,
+    ):  # up + heavy: hitbox above him, no gravity, then he teleports into it
         self.start_attack(ShadowRise(self))
 
-    #---------------- LIGHT ----------------
+    # ---------------- LIGHT ----------------
 
-    def hook_slash(self):     # neutral + light: a slash out in front of him that drags the victim in towards him
-        self.start_attack(Attack(self, width=50, height=45, offset=(62, 0), startup=6, active=4, recovery=10,
-                                 damage=4, knockbackx=7, knockbacky=4, angle=30, stun=12, mode="pull"))
+    def hook_slash(
+        self,
+    ):  # neutral + light: a slash out in front of him that drags the victim in towards him
+        self.start_attack(
+            Attack(
+                self,
+                width=50,
+                height=45,
+                offset=(62, 0),
+                startup=6,
+                active=4,
+                recovery=10,
+                damage=4,
+                knockbackx=7,
+                knockbacky=4,
+                angle=30,
+                stun=12,
+                mode="pull",
+            )
+        )
 
-    def slash(self):          # side + light: a normal side slash
-        self.start_attack(Attack(self, width=60, height=40, offset=(40, 0), startup=4, active=4, recovery=9,
-                                 damage=6, knockbackx=11, knockbacky=6, angle=25, stun=10))
+    def slash(self):  # side + light: a normal side slash
+        self.start_attack(
+            Attack(
+                self,
+                width=60,
+                height=40,
+                offset=(40, 0),
+                startup=4,
+                active=4,
+                recovery=9,
+                damage=6,
+                knockbackx=11,
+                knockbacky=6,
+                angle=25,
+                stun=10,
+            )
+        )
 
-    def low_slice(self):      # down + light: a low slice ahead. If it connects, a wide thin hitbox appears on the victim a moment later
-        attack = Attack(self, width=50, height=34, offset=(48, 8), startup=7, active=4, recovery=12,
-                        damage=4, knockbackx=2, knockbacky=2, angle=20, stun=22)
-        attack.hitbox.on_hit = lambda victim: self.effects.append(SlashLine(self, victim))
+    def low_slice(
+        self,
+    ):  # down + light: a low slice ahead. If it connects, a wide thin hitbox appears on the victim a moment later
+        attack = Attack(
+            self,
+            width=50,
+            height=34,
+            offset=(48, 8),
+            startup=7,
+            active=4,
+            recovery=12,
+            damage=4,
+            knockbackx=2,
+            knockbacky=2,
+            angle=20,
+            stun=22,
+        )
+        attack.hitbox.on_hit = lambda victim: self.effects.append(
+            SlashLine(self, victim)
+        )
         self.start_attack(attack)
 
-    def upper_slice(self):    # up + light: a simple slice upward
-        self.start_attack(Attack(self, width=55, height=70, offset=(15, -35), startup=4, active=4, recovery=9,
-                                 damage=6, knockbackx=5, knockbacky=11, angle=90, stun=12))
+    def upper_slice(self):  # up + light: a simple slice upward
+        self.start_attack(
+            Attack(
+                self,
+                width=55,
+                height=70,
+                offset=(15, -35),
+                startup=4,
+                active=4,
+                recovery=9,
+                damage=6,
+                knockbackx=5,
+                knockbacky=11,
+                angle=90,
+                stun=12,
+            )
+        )
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER: CASINO - coins, gambles and other people's moves
 #   FloatText   - a word that drifts up and fades (HEADS / TAILS / JACKPOT)
 #   CoinFlip    - down + heavy while the meter isn't full: flip one coin (heads = +1 coin, tails = the meter resets)
@@ -4380,18 +6704,21 @@ class Sion(Player):
 #   Everything random uses sim_rng (never random_float), so online matches stay in step.
 #   Neutral + heavy borrows a move from the other characters. It calls THEIR move methods with Casino as `self`,
 #   so the hitboxes belong to Casino. See Casino.wild_card / Casino.__getattr__.
-#==========================================================
+# ==========================================================
 
-CASINO_COINS = 3                       # coins on the meter
-CASINO_GOLD = (255, 205, 60)           # heads
-CASINO_SILVER = (200, 208, 220)        # tails
-CASINO_JACKPOT_ODDS = 10               # the up + heavy dash is a jackpot 1 time in this many
+CASINO_COINS = 3  # coins on the meter
+CASINO_GOLD = (255, 205, 60)  # heads
+CASINO_SILVER = (200, 208, 220)  # tails
+CASINO_JACKPOT_ODDS = 10  # the up + heavy dash is a jackpot 1 time in this many
 
-gamble = SimpleNamespace(flip=None)    # the BigFlip that is currently pausing the match, or None
+gamble = SimpleNamespace(
+    flip=None
+)  # the BigFlip that is currently pausing the match, or None
 
 
 class FloatText:
     """A word that drifts upwards in the world and disappears. Lives in Casino.effects."""
+
     def __init__(self, x, y, text, colour, life=45, size=28):
         self.x, self.y, self.life = x, y, life
         self.vis = Text(text, x, y, size, colour, outline=3, fixed=False)
@@ -4412,6 +6739,7 @@ class FloatText:
 
 class CoinFlip(Move):
     """Down + heavy (meter not full). Heads adds a coin to the meter, tails empties it."""
+
     STARTUP, RECOVERY = 12, 14
 
     def __init__(self, owner):
@@ -4425,19 +6753,36 @@ class CoinFlip(Move):
             if sim_rng.random() < 0.5:
                 o.coins = min(CASINO_COINS, o.coins + 1)
                 o.effects.append(FloatText(o.x, o.y - 30, "HEADS", CASINO_GOLD))
-                Particles.burst(o.x, o.y - 10, count=14, colour=[CASINO_GOLD, (255, 240, 170)], speed=(2, 5),
-                                life=(12, 24), size=(2, 4), gravity=0.05)
+                Particles.burst(
+                    o.x,
+                    o.y - 10,
+                    count=14,
+                    colour=[CASINO_GOLD, (255, 240, 170)],
+                    speed=(2, 5),
+                    life=(12, 24),
+                    size=(2, 4),
+                    gravity=0.05,
+                )
             else:
                 o.coins = 0
                 o.effects.append(FloatText(o.x, o.y - 30, "TAILS", CASINO_SILVER))
-                Particles.burst(o.x, o.y - 10, count=14, colour=[CASINO_SILVER, (120, 125, 135)], speed=(2, 5),
-                                life=(12, 24), size=(2, 4), gravity=0.2)
+                Particles.burst(
+                    o.x,
+                    o.y - 10,
+                    count=14,
+                    colour=[CASINO_SILVER, (120, 125, 135)],
+                    speed=(2, 5),
+                    life=(12, 24),
+                    size=(2, 4),
+                    gravity=0.2,
+                )
         if self.frame >= self.STARTUP + self.RECOVERY:
             self.end()
 
 
 class BigGamble(Move):
     """Down + heavy with a full meter: a short wind-up, then the whole match stops for the BigFlip."""
+
     STARTUP = 16
 
     def __init__(self, owner):
@@ -4458,6 +6803,7 @@ class BigFlip:
         pick -> heads only: Casino chooses who dies. Left / right changes the choice, light or heavy confirms.
                 (If Casino dithers, a random enemy is chosen, so nobody can stall an online match forever.)
     Tails: Casino is knocked out. Either way the coin meter empties afterwards."""
+
     SIZE = 220
     FLIP_FRAMES = 110
     SHOW_FRAMES = 50
@@ -4467,14 +6813,25 @@ class BigFlip:
     def __init__(self, owner):
         self.owner = owner
         self.heads = sim_rng.random() < 0.5
-        self.half_turns = 10 if self.heads else 11          # an even number of half turns lands on heads
+        self.half_turns = (
+            10 if self.heads else 11
+        )  # an even number of half turns lands on heads
         self.phase, self.t = "flip", 0
         self.index = 0
         self.done = False
         cx, cy = Screen.width / 2, Screen.height / 2
         self.cx, self.cy = cx, cy
         self.dim = Box(Screen.width, Screen.height, "black", cx, cy, alpha=150)
-        self.coin = Box(self.SIZE, self.SIZE, CASINO_GOLD, cx, cy, border=10, border_colour=self.EDGE, radius=self.SIZE / 2)
+        self.coin = Box(
+            self.SIZE,
+            self.SIZE,
+            CASINO_GOLD,
+            cx,
+            cy,
+            border=10,
+            border_colour=self.EDGE,
+            radius=self.SIZE / 2,
+        )
         self.mark = Text("H", cx, cy, 150, self.EDGE, bold=True)
         self.title = Text("ALL IN", cx, 80, 72, CASINO_GOLD, outline=4)
         self.sub = Text("", cx, Screen.height - 90, 34, "white", outline=3)
@@ -4487,13 +6844,13 @@ class BigFlip:
 
         if self.phase == "flip":
             p = min(1, self.t / self.FLIP_FRAMES)
-            ease = 1 - (1 - p) ** 2                          # fast at first, slowing as it lands
+            ease = 1 - (1 - p) ** 2  # fast at first, slowing as it lands
             c = math.cos(math.pi * self.half_turns * ease)
             self.coin.width = max(6, self.SIZE * abs(c))
             self.coin.colour = CASINO_GOLD if c >= 0 else CASINO_SILVER
             self.mark.text = "H" if c >= 0 else "T"
             self.mark.visible = self.coin.width > 60
-            y = self.cy - 150 * math.sin(math.pi * p)        # up and back down
+            y = self.cy - 150 * math.sin(math.pi * p)  # up and back down
             self.coin.go_to(self.cx, y)
             self.mark.go_to(self.cx, y)
             self.sub.text = "FLIPPING..."
@@ -4502,22 +6859,44 @@ class BigFlip:
                 self.title.text = "HEADS!" if self.heads else "TAILS!"
                 self.title.colour = CASINO_GOLD if self.heads else (230, 70, 70)
                 self.sub.text = "Pick someone to KO" if self.heads else "Casino loses"
-                Particles.burst(self.cx, self.cy, count=40, colour=[CASINO_GOLD, (255, 240, 170)] if self.heads else [CASINO_SILVER, (230, 70, 70)],
-                                speed=(3, 9), life=(20, 45), size=(3, 6), gravity=0.1, fixed=True)
+                Particles.burst(
+                    self.cx,
+                    self.cy,
+                    count=40,
+                    colour=[CASINO_GOLD, (255, 240, 170)]
+                    if self.heads
+                    else [CASINO_SILVER, (230, 70, 70)],
+                    speed=(3, 9),
+                    life=(20, 45),
+                    size=(3, 6),
+                    gravity=0.1,
+                    fixed=True,
+                )
 
         elif self.phase == "show":
             if self.t >= self.SHOW_FRAMES:
                 if not self.heads:
                     self._finish(kill=o)
                     return
-                if not [p for p in players if p is not o]:   # nobody to pick
+                if not [p for p in players if p is not o]:  # nobody to pick
                     self._finish()
                     return
                 self.phase, self.t = "pick", 0
-                self.dim.alpha = 50                          # let the players be seen
+                self.dim.alpha = 50  # let the players be seen
                 self.coin.visible = self.mark.visible = False
                 self.title.text = "PICK A VICTIM"
-                self.ring = Box(64, 64, CASINO_GOLD, 0, 0, alpha=60, border=4, border_colour=CASINO_GOLD, radius=8, fixed=False)
+                self.ring = Box(
+                    64,
+                    64,
+                    CASINO_GOLD,
+                    0,
+                    0,
+                    alpha=60,
+                    border=4,
+                    border_colour=CASINO_GOLD,
+                    radius=8,
+                    fixed=False,
+                )
 
         elif self.phase == "pick":
             foes = [p for p in players if p is not o]
@@ -4542,13 +6921,29 @@ class BigFlip:
         o = self.owner
         o.coins = 0
         if kill is not None:
-            kill.force_ko = True                             # step_game knocks them out this same frame
-            if kill is not o and getattr(kill, "stats", None) is not None and getattr(o, "stats", None) is not None:
-                kill.stats.last_attacker = o.stats           # so Casino gets the kill credit
+            kill.force_ko = True  # step_game knocks them out this same frame
+            if (
+                kill is not o
+                and getattr(kill, "stats", None) is not None
+                and getattr(o, "stats", None) is not None
+            ):
+                kill.stats.last_attacker = o.stats  # so Casino gets the kill credit
                 kill.stats.last_attacker_frame = ms.State.frame
-            Particles.burst(kill.x, kill.y, count=40, colour=[CASINO_GOLD, (255, 255, 255)], speed=(3, 10),
-                            life=(20, 40), size=(3, 6), gravity=0.1)
-            o.effects.append(FloatText(kill.x, kill.y - 30, "BUSTED", (230, 70, 70), life=70, size=34))
+            Particles.burst(
+                kill.x,
+                kill.y,
+                count=40,
+                colour=[CASINO_GOLD, (255, 255, 255)],
+                speed=(3, 10),
+                life=(20, 40),
+                size=(3, 6),
+                gravity=0.1,
+            )
+            o.effects.append(
+                FloatText(
+                    kill.x, kill.y - 30, "BUSTED", (230, 70, 70), life=70, size=34
+                )
+            )
         self.delete()
 
     def delete(self):
@@ -4564,6 +6959,7 @@ class BigFlip:
 
 class CasinoSlam(Move):
     """Down + light: slam down to the floor (if airborne), then a hitbox of random size appears, generally flat and low."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.fall_frames = 0
@@ -4572,17 +6968,33 @@ class CasinoSlam(Move):
         if not grounded:
             owner.x_velocity = 0
         width = sim_rng.randint(50, 170)
-        height = int(14 + 56 * sim_rng.random() ** 2.5)      # squared-ish towards 0, so mostly low and sometimes tall
+        height = int(
+            14 + 56 * sim_rng.random() ** 2.5
+        )  # squared-ish towards 0, so mostly low and sometimes tall
         ox = sim_rng.randint(-20, 60)
-        self.hitbox = self.add_hitbox(Hitbox(owner, width, height, (ox, 12 - height / 2), damage=6, kbx=8, kby=10,
-                                             angle=65, stun=14, colour=CASINO_GOLD))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner,
+                width,
+                height,
+                (ox, 12 - height / 2),
+                damage=6,
+                kbx=8,
+                kby=10,
+                angle=65,
+                stun=14,
+                colour=CASINO_GOLD,
+            )
+        )
 
     def update(self, targets):
         o = self.owner
         if self.state == "slam":
             self.fall_frames += 1
             o.y_velocity = 16
-            if o.coyote_time == COYOTE_TIME or self.fall_frames > 120:     # landed (or safety timeout)
+            if (
+                o.coyote_time == COYOTE_TIME or self.fall_frames > 120
+            ):  # landed (or safety timeout)
                 self.state, self.timer = "startup", 6
             return
 
@@ -4604,6 +7016,7 @@ class CasinoDash(Move):
     """Up + heavy. A delay while a hitbox forms around Casino, then he dashes the way you are holding when it goes off
     (hold nothing = straight up, any of the 8 directions works, so release up and hold down to dive).
     1 in 10 dashes is a JACKPOT: faster, further, much stronger. The dash leaves a trail of lingering hitboxes behind."""
+
     DELAY = 14
     TRAIL_LIFE = 12
     RECOVERY = 12
@@ -4617,15 +7030,28 @@ class CasinoDash(Move):
         self.speed, self.dash_frames = 15, 12
         self.hit_facing = 1
         self.timer = 0
-        self.body = self.add_hitbox(Hitbox(owner, 56, 56, (0, 0), damage=9, kbx=12, kby=12, angle=45, stun=16, colour=CASINO_GOLD))
-        self.trail = []                                       # [hitbox, frames left]
+        self.body = self.add_hitbox(
+            Hitbox(
+                owner,
+                56,
+                56,
+                (0, 0),
+                damage=9,
+                kbx=12,
+                kby=12,
+                angle=45,
+                stun=16,
+                colour=CASINO_GOLD,
+            )
+        )
+        self.trail = []  # [hitbox, frames left]
 
     def _aim(self):
         o = self.owner
         dx = (1 if o.held("right") else 0) - (1 if o.held("left") else 0)
         dy = (1 if o.held("down") else 0) - (1 if o.held("up") else 0)
         if dx == 0 and dy == 0:
-            return 0.0, -1.0                                  # no input: straight up
+            return 0.0, -1.0  # no input: straight up
         length = math.hypot(dx, dy)
         return dx / length, dy / length
 
@@ -4636,12 +7062,30 @@ class CasinoDash(Move):
         self.jackpot = sim_rng.randrange(CASINO_JACKPOT_ODDS) == 0
         if self.jackpot:
             self.speed, self.dash_frames = 28, 16
-            self.body.damage, self.body.kbx, self.body.kby, self.body.stun = 22, 26, 26, 30
-            o.effects.append(FloatText(o.x, o.y - 34, "JACKPOT!", CASINO_GOLD, life=70, size=36))
-            Particles.burst(o.x, o.y, count=40, colour=[CASINO_GOLD, (255, 255, 255)], speed=(3, 10),
-                            life=(15, 35), size=(3, 6), gravity=0, drag=0.95)
+            self.body.damage, self.body.kbx, self.body.kby, self.body.stun = (
+                22,
+                26,
+                26,
+                30,
+            )
+            o.effects.append(
+                FloatText(o.x, o.y - 34, "JACKPOT!", CASINO_GOLD, life=70, size=36)
+            )
+            Particles.burst(
+                o.x,
+                o.y,
+                count=40,
+                colour=[CASINO_GOLD, (255, 255, 255)],
+                speed=(3, 10),
+                life=(15, 35),
+                size=(3, 6),
+                gravity=0,
+                drag=0.95,
+            )
         self.hit_facing = 1 if dx >= 0 else -1
-        self.body.angle = math.degrees(math.atan2(-dy, abs(dx)))     # knock them the way he's travelling
+        self.body.angle = math.degrees(
+            math.atan2(-dy, abs(dx))
+        )  # knock them the way he's travelling
         self.state, self.timer = "dash", self.dash_frames
         self.body.set_active(True)
         o.NoGravTimer = 2
@@ -4649,8 +7093,21 @@ class CasinoDash(Move):
     def _drop_trail(self):
         o = self.owner
         power = 2 if self.jackpot else 1
-        box = self.add_hitbox(Hitbox(o, 44, 44, (0, 0), damage=4 * power, kbx=5 * power, kby=6 * power, angle=60,
-                                     stun=10, mode="radial", colour=CASINO_GOLD))
+        box = self.add_hitbox(
+            Hitbox(
+                o,
+                44,
+                44,
+                (0, 0),
+                damage=4 * power,
+                kbx=5 * power,
+                kby=6 * power,
+                angle=60,
+                stun=10,
+                mode="radial",
+                colour=CASINO_GOLD,
+            )
+        )
         box.place(o.x, o.y, 1)
         box.set_active(True)
         self.trail.append([box, self.TRAIL_LIFE])
@@ -4673,7 +7130,16 @@ class CasinoDash(Move):
             o.y_velocity = 0
             o.NoGravTimer = 2
             self.body.place(o.x, o.y, 1)
-            Particles.burst(o.x, o.y, count=1, colour=CASINO_GOLD, speed=(1, 2), life=(6, 10), size=(2, 3), gravity=0)
+            Particles.burst(
+                o.x,
+                o.y,
+                count=1,
+                colour=CASINO_GOLD,
+                speed=(1, 2),
+                life=(6, 10),
+                size=(2, 3),
+                gravity=0,
+            )
             if self.frame >= self.DELAY:
                 self._launch()
 
@@ -4684,7 +7150,7 @@ class CasinoDash(Move):
             o.NoGravTimer = 2
             self.body.place(o.x, o.y, 1)
             self.body.check(targets, self.hit_facing)
-            if self.cancelled:                                # parried mid-dash
+            if self.cancelled:  # parried mid-dash
                 return
             if self.timer % 2 == 0:
                 self._drop_trail()
@@ -4707,7 +7173,6 @@ class CasinoDash(Move):
 
 
 class Casino(Player):
-
     sprite_name = "Casino"
     preview = "Casino"
     title = "Casino"
@@ -4728,12 +7193,28 @@ class Casino(Player):
         self._shown = value
 
     @property
-    def power(self):                          # read by Hitbox.hit: multiplies everything he deals (only changes if he borrows Pain Trade)
+    def power(
+        self,
+    ):  # read by Hitbox.hit: multiplies everything he deals (only changes if he borrows Pain Trade)
         return 1 + self.pain * SION_POWER_PER_PAIN
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
-        self.coins = 0                        # the coin meter (0 - 3)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
+        self.coins = 0  # the coin meter (0 - 3)
         self.effects = []
         self.hud_tick = 0
         self.tick = 0
@@ -4754,12 +7235,21 @@ class Casino(Player):
         self.pain = 0
         self.heal_left = SION_HEAL_BUDGET
         self.rises = SION_MAX_RISES
-        self._barrel = None                   # Rex's barrel and Watcher's portals only exist once one of their moves has been borrowed
+        self._barrel = None  # Rex's barrel and Watcher's portals only exist once one of their moves has been borrowed
         self._portals = None
 
-    #---------------- borrowing other characters' moves ----------------
+    # ---------------- borrowing other characters' moves ----------------
 
-    BORROW_FROM = (Ven, Rend, CleaningLady, CaptnRex, Bombhead, Angellica, Watcher, Sion)
+    BORROW_FROM = (
+        Ven,
+        Rend,
+        CleaningLady,
+        CaptnRex,
+        Bombhead,
+        Angellica,
+        Watcher,
+        Sion,
+    )
 
     def __getattr__(self, name):
         # Only called when normal lookup fails. A borrowed move's helpers (Cleaning Lady's spray, Angellica's spend, Sion's hold_still...)
@@ -4769,11 +7259,15 @@ class Casino(Player):
             for cls in self.BORROW_FROM:
                 if name in cls.__dict__:
                     attr = cls.__dict__[name]
-                    return attr.__get__(self, type(self)) if hasattr(attr, "__get__") else attr      # methods get bound, constants (TRASH_MAX...) are returned as they are
+                    return (
+                        attr.__get__(self, type(self))
+                        if hasattr(attr, "__get__")
+                        else attr
+                    )  # methods get bound, constants (TRASH_MAX...) are returned as they are
         raise AttributeError(f"'Casino' object has no attribute '{name}'")
 
     @property
-    def barrel(self):                         # Rex's barrel, made the first time a barrel move is borrowed
+    def barrel(self):  # Rex's barrel, made the first time a barrel move is borrowed
         if self._barrel is None:
             spots = level.find("b")
             bx, by = spots[0] if spots else (self.x, self.y)
@@ -4781,7 +7275,7 @@ class Casino(Player):
         return self._barrel
 
     @property
-    def portals(self):                        # the Watcher's portal pair, made the first time one is borrowed
+    def portals(self):  # the Watcher's portal pair, made the first time one is borrowed
         if self._portals is None:
             self._portals = PortalSet(self)
             portal_sets.append(self._portals)
@@ -4803,49 +7297,129 @@ class Casino(Player):
         g = self.coyote_time == COYOTE_TIME
         moves = [
             # Ven
-            (Ven, "triple_shot", {}), (Ven, "rifle_shot", {}), (Ven, "blast_bouncer", {}), (Ven, "back_blast", {}),
-            (Ven, "Punch", {}), (Ven, "Volley", {}), (Ven, "Breaker", {}), (Ven, "ground_slam", {}), (Ven, "Blast", {}),
+            (Ven, "triple_shot", {}),
+            (Ven, "rifle_shot", {}),
+            (Ven, "blast_bouncer", {}),
+            (Ven, "back_blast", {}),
+            (Ven, "Punch", {}),
+            (Ven, "Volley", {}),
+            (Ven, "Breaker", {}),
+            (Ven, "ground_slam", {}),
+            (Ven, "Blast", {}),
             # Rend
-            (Rend, "consume", {}), (Rend, "frenzy_dive", {}), (Rend, "pierce", {"aerial": not g}), (Rend, "throw_stone", {}),
-            (Rend, "stab", {}), (Rend, "poke", {}), (Rend, "jab", {}), (Rend, "pogo", {}), (Rend, "slash", {}),
+            (Rend, "consume", {}),
+            (Rend, "frenzy_dive", {}),
+            (Rend, "pierce", {"aerial": not g}),
+            (Rend, "throw_stone", {}),
+            (Rend, "stab", {}),
+            (Rend, "poke", {}),
+            (Rend, "jab", {}),
+            (Rend, "pogo", {}),
+            (Rend, "slash", {}),
             # Cleaning Lady
-            (CleaningLady, "squirt", {}), (CleaningLady, "pole_grapple", {}), (CleaningLady, "trash_bag", {}), (CleaningLady, "lunge", {}),
-            (CleaningLady, "sweep_dash", {}), (CleaningLady, "pole_up", {}), (CleaningLady, "soap", {}),
-            (CleaningLady, "stick_down", {}), (CleaningLady, "pole_side", {}),
+            (CleaningLady, "squirt", {}),
+            (CleaningLady, "pole_grapple", {}),
+            (CleaningLady, "trash_bag", {}),
+            (CleaningLady, "lunge", {}),
+            (CleaningLady, "sweep_dash", {}),
+            (CleaningLady, "pole_up", {}),
+            (CleaningLady, "soap", {}),
+            (CleaningLady, "stick_down", {}),
+            (CleaningLady, "pole_side", {}),
             # Cap'n Rex
-            (CaptnRex, "barrel_jump", {}), (CaptnRex, "barrel_dash", {}), (CaptnRex, "barrel_slam", {}), (CaptnRex, "ship", {}),
-            (CaptnRex, "lunge_grab", {}), (CaptnRex, "cutlass_up", {}), (CaptnRex, "tentacles", {}),
-            (CaptnRex, "cutlass_down", {}), (CaptnRex, "blade_wave", {}),
+            (CaptnRex, "barrel_jump", {}),
+            (CaptnRex, "barrel_dash", {}),
+            (CaptnRex, "barrel_slam", {}),
+            (CaptnRex, "ship", {}),
+            (CaptnRex, "lunge_grab", {}),
+            (CaptnRex, "cutlass_up", {}),
+            (CaptnRex, "tentacles", {}),
+            (CaptnRex, "cutlass_down", {}),
+            (CaptnRex, "blade_wave", {}),
             # Bombhead (self_destruct is handled by _fuse_blast)
-            (Bombhead, "haymaker", {}), (Bombhead, "blast_launch", {}), (Bombhead, "drop_bomb", {}), (Bombhead, "shell", {}),
-            (Bombhead, "throw_bomb", {}), (Bombhead, "upswing", {}), (Bombhead, "slide_kick", {"aerial": not g}),
+            (Bombhead, "haymaker", {}),
+            (Bombhead, "blast_launch", {}),
+            (Bombhead, "drop_bomb", {}),
+            (Bombhead, "shell", {}),
+            (Bombhead, "throw_bomb", {}),
+            (Bombhead, "upswing", {}),
+            (Bombhead, "slide_kick", {"aerial": not g}),
             (Bombhead, "bomb_dash", {}),
             (Bombhead, "self_destruct", {}),
             # Angellica
-            (Angellica, "gravity_zone", {}), (Angellica, "ascend", {}), (Angellica, "light_pillar", {}), (Angellica, "starball", {}),
-            (Angellica, "orbs", {}), (Angellica, "column", {}), (Angellica, "wings", {}), (Angellica, "grab_slam", {}),
+            (Angellica, "gravity_zone", {}),
+            (Angellica, "ascend", {}),
+            (Angellica, "light_pillar", {}),
+            (Angellica, "starball", {}),
+            (Angellica, "orbs", {}),
+            (Angellica, "column", {}),
+            (Angellica, "wings", {}),
+            (Angellica, "grab_slam", {}),
             # The Watcher
-            (Watcher, "portal_one", {}), (Watcher, "tentacle_lift", {}), (Watcher, "portal_two", {}), (Watcher, "tentacle_ball", {}),
-            (Watcher, "floor_tentacle", {}), (Watcher, "big_swipe", {}), (Watcher, "sky_tentacle", {}), (Watcher, "tentacle_barrage", {}),
+            (Watcher, "portal_one", {}),
+            (Watcher, "tentacle_lift", {}),
+            (Watcher, "portal_two", {}),
+            (Watcher, "tentacle_ball", {}),
+            (Watcher, "floor_tentacle", {}),
+            (Watcher, "big_swipe", {}),
+            (Watcher, "sky_tentacle", {}),
+            (Watcher, "tentacle_barrage", {}),
             # Sion
-            (Sion, "pain_trade", {}), (Sion, "shadow_rise", {}), (Sion, "blood_fountain", {}), (Sion, "bat_teleport", {}),
-            (Sion, "hook_slash", {}), (Sion, "upper_slice", {}), (Sion, "low_slice", {}), (Sion, "slash", {}),
+            (Sion, "pain_trade", {}),
+            (Sion, "shadow_rise", {}),
+            (Sion, "blood_fountain", {}),
+            (Sion, "bat_teleport", {}),
+            (Sion, "hook_slash", {}),
+            (Sion, "upper_slice", {}),
+            (Sion, "low_slice", {}),
+            (Sion, "slash", {}),
             # Casino's own other moves
-            (Casino, "coin_throw", {}), (Casino, "wide_roll", {}), (Casino, "high_roll", {}), (Casino, "low_roll", {}),
-            (Casino, "wild_punch", {}), (Casino, "coin_dash", {}),
+            (Casino, "coin_throw", {}),
+            (Casino, "wide_roll", {}),
+            (Casino, "high_roll", {}),
+            (Casino, "low_roll", {}),
+            (Casino, "wild_punch", {}),
+            (Casino, "coin_dash", {}),
         ]
-        if self._barrel is not None and self._barrel.held:        # throwing a barrel he isn't holding would do nothing
+        if (
+            self._barrel is not None and self._barrel.held
+        ):  # throwing a barrel he isn't holding would do nothing
             moves.append((CaptnRex, "throw_barrel", {}))
         return moves
 
     def _fuse_blast(self):
         """Bombhead's self destruct, on a short fuse: a huge explosion hurts everyone nearby, and Casino goes up with it."""
+
         def fire(owner):
             owner.self_destruct()
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=24, active=0, recovery=30,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
-        Particles.burst(self.x, self.y - 14, count=12, colour=[(120, 120, 120), (255, 150, 40)],
-                        speed=(1, 3), life=(10, 20), size=(2, 4), gravity=-0.05)
+
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=24,
+                active=0,
+                recovery=30,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+        Particles.burst(
+            self.x,
+            self.y - 14,
+            count=12,
+            colour=[(120, 120, 120), (255, 150, 40)],
+            speed=(1, 3),
+            life=(10, 20),
+            size=(2, 4),
+            gravity=-0.05,
+        )
 
     @staticmethod
     def _plain_costume(move):
@@ -4855,13 +7429,13 @@ class Casino(Player):
         if hasattr(move, "pose_sprite_name"):
             move.pose_sprite_name = None
 
-    #---------------- passive: the coin meter ----------------
+    # ---------------- passive: the coin meter ----------------
 
     def on_hit(self):
         super().on_hit()
         if self._barrel is not None:
-            self._barrel.drop()                                  # knocked out of his hands
-        self.clear_orbs()                                        # (Angellica's) orbs that haven't fired pop when he's hit
+            self._barrel.drop()  # knocked out of his hands
+        self.clear_orbs()  # (Angellica's) orbs that haven't fired pop when he's hit
 
     def reset_state(self):
         self.vanished = False
@@ -4880,7 +7454,7 @@ class Casino(Player):
         self.pain = 0
         self.heal_left = SION_HEAL_BUDGET
         self.rises = SION_MAX_RISES
-        self.max_jump_charges = 1                                # before super(), which refills jumps up to this
+        self.max_jump_charges = 1  # before super(), which refills jumps up to this
         self.clear_orbs()
         if self._barrel is not None:
             self._barrel.drop()
@@ -4889,7 +7463,9 @@ class Casino(Player):
         super().reset_state()
 
     def should_die(self):
-        return self.exploded                                     # Bombhead's self destruct (the BigFlip uses force_ko instead)
+        return (
+            self.exploded
+        )  # Bombhead's self destruct (the BigFlip uses force_ko instead)
 
     def update_attack(self, targets):
         super().update_attack(targets)
@@ -4919,11 +7495,22 @@ class Casino(Player):
         if gamble.flip is not None and gamble.flip.owner is self:
             gamble.flip.delete()
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
 
-    def make_hud(self, x, y):             # three coins
-        self.coin_icons = [Box(22, 22, CASINO_GOLD, x + (i - 1) * self.BAR_SPACING, y, border=3,
-                               border_colour=BigFlip.EDGE, radius=11) for i in range(CASINO_COINS)]
+    def make_hud(self, x, y):  # three coins
+        self.coin_icons = [
+            Box(
+                22,
+                22,
+                CASINO_GOLD,
+                x + (i - 1) * self.BAR_SPACING,
+                y,
+                border=3,
+                border_colour=BigFlip.EDGE,
+                radius=11,
+            )
+            for i in range(CASINO_COINS)
+        ]
         self.label = Text("COINS", x, y - 17, 16, PLAYER_COLOURS[self.slot], outline=2)
         self.hud_sprites = self.coin_icons + [self.label]
 
@@ -4932,12 +7519,14 @@ class Casino(Player):
         full = self.coins >= CASINO_COINS
         for i, icon in enumerate(self.coin_icons):
             if i < self.coins:
-                icon.alpha = 255 if not full or (self.hud_tick // 8) % 2 else 160     # pulses when the meter is full
+                icon.alpha = (
+                    255 if not full or (self.hud_tick // 8) % 2 else 160
+                )  # pulses when the meter is full
             else:
                 icon.alpha = 40
         self.label.text = "FULL!  DOWN + HEAVY" if full else "COINS"
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -4973,18 +7562,22 @@ class Casino(Player):
                 if not self.try_riposte(targets):
                     self.coin_throw()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
-    def coin_toss(self):      # down + heavy: flip a coin for the meter. With a FULL meter: pause the match for the big flip instead
+    def coin_toss(
+        self,
+    ):  # down + heavy: flip a coin for the meter. With a FULL meter: pause the match for the big flip instead
         if self.coins >= CASINO_COINS:
             self.start_attack(BigGamble(self))
         else:
             self.start_attack(CoinFlip(self))
 
-    def wild_card(self):      # neutral + heavy: a random move from any character (Casino's own, apart from this one, included)
+    def wild_card(
+        self,
+    ):  # neutral + heavy: a random move from any character (Casino's own, apart from this one, included)
         self._stock_up()
         pool = self._borrowed_moves()
-        for _ in range(12):                                       # some moves refuse (no barrel to jump...), so draw again
+        for _ in range(12):  # some moves refuse (no barrel to jump...), so draw again
             cls, name, kwargs = pool[sim_rng.randrange(len(pool))]
             if name == "self_destruct":
                 self._fuse_blast()
@@ -4994,50 +7587,136 @@ class Casino(Player):
                 self._plain_costume(self.current_attack)
                 return
 
-    def wild_punch(self):     # side + heavy: a heavy sideways punch with a random hesitation AND a random wind-up
+    def wild_punch(
+        self,
+    ):  # side + heavy: a heavy sideways punch with a random hesitation AND a random wind-up
         delay = sim_rng.randint(0, 30)
         windup = sim_rng.randint(6, 40)
-        self.start_attack(Attack(self, width=70, height=46, offset=(46, 0), startup=delay + windup, active=5, recovery=24,
-                                 damage=20, knockbackx=22, knockbacky=7, angle=15, stun=22))
+        self.start_attack(
+            Attack(
+                self,
+                width=70,
+                height=46,
+                offset=(46, 0),
+                startup=delay + windup,
+                active=5,
+                recovery=24,
+                damage=20,
+                knockbackx=22,
+                knockbacky=7,
+                angle=15,
+                stun=22,
+            )
+        )
 
-    def coin_dash(self):      # up + heavy: delayed, aimable dash with a trail (see CasinoDash)
+    def coin_dash(
+        self,
+    ):  # up + heavy: delayed, aimable dash with a trail (see CasinoDash)
         self.start_attack(CasinoDash(self))
 
-    #---------------- LIGHT ----------------
+    # ---------------- LIGHT ----------------
 
-    def coin_throw(self):     # neutral + light: a coin that knocks forward half the time and backward the other half
+    def coin_throw(
+        self,
+    ):  # neutral + light: a coin that knocks forward half the time and backward the other half
         def fire(owner):
             forward = sim_rng.random() < 0.5
-            coin = Hitbox(owner, 14, 14, (0, 0), damage=4, kbx=8, kby=5, angle=25 if forward else 155, stun=10,
-                          colour=CASINO_GOLD if forward else CASINO_SILVER)       # gold = forward, silver = backward
-            Projectile(owner.x + 20 * owner.facing, owner.y - 2, owner.facing, speed=15, lifetime=32, hitbox=coin)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=7, active=0, recovery=12,
-                                 damage=0, knockbackx=0, knockbacky=0, angle=0, stun=0, on_fire=fire))
+            coin = Hitbox(
+                owner,
+                14,
+                14,
+                (0, 0),
+                damage=4,
+                kbx=8,
+                kby=5,
+                angle=25 if forward else 155,
+                stun=10,
+                colour=CASINO_GOLD if forward else CASINO_SILVER,
+            )  # gold = forward, silver = backward
+            Projectile(
+                owner.x + 20 * owner.facing,
+                owner.y - 2,
+                owner.facing,
+                speed=15,
+                lifetime=32,
+                hitbox=coin,
+            )
 
-    def wide_roll(self):      # side + light: a hit to the side with a random length and height
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=7,
+                active=0,
+                recovery=12,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
+
+    def wide_roll(
+        self,
+    ):  # side + light: a hit to the side with a random length and height
         w = sim_rng.randint(30, 150)
         h = sim_rng.randint(14, 80)
-        self.start_attack(Attack(self, width=w, height=h, offset=(w / 2 + 8, sim_rng.randint(-10, 10)), startup=4, active=4, recovery=8,
-                                 damage=5, knockbackx=10, knockbacky=6, angle=25, stun=10))
+        self.start_attack(
+            Attack(
+                self,
+                width=w,
+                height=h,
+                offset=(w / 2 + 8, sim_rng.randint(-10, 10)),
+                startup=4,
+                active=4,
+                recovery=8,
+                damage=5,
+                knockbackx=10,
+                knockbacky=6,
+                angle=25,
+                stun=10,
+            )
+        )
 
-    def high_roll(self):      # up + light: the same, but biased to be tall rather than wide
+    def high_roll(self):  # up + light: the same, but biased to be tall rather than wide
         w = sim_rng.randint(20, 70)
         h = sim_rng.randint(70, 190)
-        self.start_attack(Attack(self, width=w, height=h, offset=(sim_rng.randint(-8, 8), 10 - h / 2), startup=4, active=4, recovery=9,
-                                 damage=5, knockbackx=4, knockbacky=11, angle=80, stun=12))
+        self.start_attack(
+            Attack(
+                self,
+                width=w,
+                height=h,
+                offset=(sim_rng.randint(-8, 8), 10 - h / 2),
+                startup=4,
+                active=4,
+                recovery=9,
+                damage=5,
+                knockbackx=4,
+                knockbacky=11,
+                angle=80,
+                stun=12,
+            )
+        )
 
-    def low_roll(self):       # down + light: slam to the ground, then a random hitbox close to the floor
+    def low_roll(
+        self,
+    ):  # down + light: slam to the ground, then a random hitbox close to the floor
         self.start_attack(CasinoSlam(self))
 
 
-
-#==========================================================
+# ==========================================================
 # CHARACTER: SLICE - hit-built charge, delayed strikes and directional dashes
-#==========================================================
+# ==========================================================
+
 
 class SliceBleed:
     """A small damage-over-time effect from Slice's knife. It deliberately bypasses on_dealt_hit,
     so its ticks never build Slice's three-hit meter."""
+
     DAMAGE = 1
     INTERVAL = 20
     TICKS = 3
@@ -5078,15 +7757,20 @@ class SliceBleed:
 
 class SliceGroundStab(Move):
     """Grounded down-light: a small ground stab, then a delayed vertical column at the same spot."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.origin = (owner.x, owner.y)
         self.state, self.timer = "startup", 5
         self.warning_frame = 0
-        self.stab = self.add_hitbox(Hitbox(owner, 32, 30, (20, 7),
-                                           damage=3, kbx=4, kby=4, angle=25, stun=7))
-        self.column = self.add_hitbox(Hitbox(owner, 32, 245, (0, -132),
-                                             damage=7, kbx=5, kby=13, angle=90, stun=13))
+        self.stab = self.add_hitbox(
+            Hitbox(owner, 32, 30, (20, 7), damage=3, kbx=4, kby=4, angle=25, stun=7)
+        )
+        self.column = self.add_hitbox(
+            Hitbox(
+                owner, 32, 245, (0, -132), damage=7, kbx=5, kby=13, angle=90, stun=13
+            )
+        )
 
     def update(self, targets):
         if self.state == "startup":
@@ -5110,26 +7794,50 @@ class SliceGroundStab(Move):
                 self.owner.actionable = True
                 self.warning_frame = 0
                 # Mark the exact floor position where the delayed column will erupt.
-                Particles.burst(self.origin[0], self.origin[1] + 16, count=22,
-                                colour=[(220, 235, 255), (150, 195, 255), (255, 255, 255)],
-                                direction=0, spread=150, speed=(2, 5),
-                                life=(12, 24), size=(2, 4), gravity=0.12)
+                Particles.burst(
+                    self.origin[0],
+                    self.origin[1] + 16,
+                    count=22,
+                    colour=[(220, 235, 255), (150, 195, 255), (255, 255, 255)],
+                    direction=0,
+                    spread=150,
+                    speed=(2, 5),
+                    life=(12, 24),
+                    size=(2, 4),
+                    gravity=0.12,
+                )
 
         elif self.state == "delay":
             self.timer -= 1
             self.warning_frame += 1
             if self.warning_frame % 8 == 0:
-                Particles.burst(self.origin[0], self.origin[1] + 16, count=7,
-                                colour=[(170, 210, 255), (235, 245, 255)],
-                                direction=0, spread=135, speed=(1, 3),
-                                life=(8, 15), size=(2, 3), gravity=0.08)
+                Particles.burst(
+                    self.origin[0],
+                    self.origin[1] + 16,
+                    count=7,
+                    colour=[(170, 210, 255), (235, 245, 255)],
+                    direction=0,
+                    spread=135,
+                    speed=(1, 3),
+                    life=(8, 15),
+                    size=(2, 3),
+                    gravity=0.08,
+                )
             if self.timer <= 0:
                 self.state, self.timer = "column", 7
                 self.column.set_active(True)
-                Particles.burst(self.origin[0], self.origin[1] + 16, count=28,
-                                colour=[(210, 230, 255), (145, 185, 255), (255, 255, 255)],
-                                direction=0, spread=160, speed=(2, 7),
-                                life=(10, 22), size=(2, 4), gravity=0.18)
+                Particles.burst(
+                    self.origin[0],
+                    self.origin[1] + 16,
+                    count=28,
+                    colour=[(210, 230, 255), (145, 185, 255), (255, 255, 255)],
+                    direction=0,
+                    spread=160,
+                    speed=(2, 7),
+                    life=(10, 22),
+                    size=(2, 4),
+                    gravity=0.18,
+                )
 
         elif self.state == "column":
             self.column.place(self.origin[0], self.origin[1], 1)
@@ -5149,13 +7857,16 @@ class SliceGroundStab(Move):
 
 class SliceCrosscut(Move):
     """Side-heavy: a forward slash and an upward slash active at the same time."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "startup", 6
-        self.side = self.add_hitbox(Hitbox(owner, 52, 88, (43, 4),
-                                           damage=7, kbx=13, kby=7, angle=25, stun=14))
-        self.up = self.add_hitbox(Hitbox(owner, 88, 52, (5, -49),
-                                         damage=7, kbx=7, kby=18, angle=90, stun=15))
+        self.side = self.add_hitbox(
+            Hitbox(owner, 52, 88, (43, 4), damage=7, kbx=13, kby=7, angle=25, stun=14)
+        )
+        self.up = self.add_hitbox(
+            Hitbox(owner, 88, 52, (5, -49), damage=7, kbx=7, kby=18, angle=90, stun=15)
+        )
         # A target caught in the overlap should only be hit once by the crosscut.
         self.up.already_hit = self.side.already_hit
 
@@ -5191,14 +7902,17 @@ class SliceCrosscut(Move):
 
 class SliceUpHeavy(Move):
     """Up-heavy: rise with a close hitbox, hang briefly, then dash horizontally."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "rise", 9
         self.dash_direction = owner.facing
-        self.hitbox = self.add_hitbox(Hitbox(owner, 62, 72, (0, -4),
-                                             damage=7, kbx=8, kby=13, angle=80, stun=15))
-        self.dash_hitbox = self.add_hitbox(Hitbox(owner, 72, 42, (30, 0),
-                                                  damage=8, kbx=13, kby=7, angle=20, stun=14))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 62, 72, (0, -4), damage=7, kbx=8, kby=13, angle=80, stun=15)
+        )
+        self.dash_hitbox = self.add_hitbox(
+            Hitbox(owner, 72, 42, (30, 0), damage=8, kbx=13, kby=7, angle=20, stun=14)
+        )
         self.hitbox.set_active(True)
         owner.x_velocity = 0
         owner.y_velocity = -20
@@ -5258,6 +7972,7 @@ class SliceUpHeavy(Move):
 class SliceOrbitDash(Move):
     """Neutral-heavy: stall in place, choose a direction, then dash through it.
     A connected dash can be repeated; a miss leaves Slice falling until landing."""
+
     DASH_DISTANCE = 216
     STEP = 8
     HITBOX_SIZE = 26
@@ -5274,8 +7989,17 @@ class SliceOrbitDash(Move):
         self.linger_timer = 0
 
         colour = PLAYER_COLOURS[(owner.slot or 0) % len(PLAYER_COLOURS)]
-        self.marker = Box(12, 12, colour, owner.x + self.facing * self.AIM_RADIUS, owner.y,
-                          border=2, border_colour="white", radius=6, fixed=False)
+        self.marker = Box(
+            12,
+            12,
+            colour,
+            owner.x + self.facing * self.AIM_RADIUS,
+            owner.y,
+            border=2,
+            border_colour="white",
+            radius=6,
+            fixed=False,
+        )
 
         owner.x_velocity = 0
         owner.y_velocity = 0
@@ -5297,8 +8021,9 @@ class SliceOrbitDash(Move):
         if self.marker is None:
             return
         dx, dy = self.direction
-        self.marker.go_to(self.owner.x + dx * self.AIM_RADIUS,
-                          self.owner.y + dy * self.AIM_RADIUS)
+        self.marker.go_to(
+            self.owner.x + dx * self.AIM_RADIUS, self.owner.y + dy * self.AIM_RADIUS
+        )
 
     def _clear_dash_hitboxes(self):
         for hb in self.dash_hitboxes:
@@ -5326,8 +8051,11 @@ class SliceOrbitDash(Move):
             end_x, end_y = next_x, next_y
 
         travelled = math.hypot(end_x - start_x, end_y - start_y)
-        angle = (math.degrees(math.atan2(-(end_y - start_y), end_x - start_x))
-                 if travelled else math.degrees(math.atan2(-dy, dx)))
+        angle = (
+            math.degrees(math.atan2(-(end_y - start_y), end_x - start_x))
+            if travelled
+            else math.degrees(math.atan2(-dy, dx))
+        )
         segment_count = max(1, math.ceil(travelled / 12))
         shared_hits = set()
 
@@ -5338,10 +8066,21 @@ class SliceOrbitDash(Move):
             fraction = i / segment_count
             x = start_x + (end_x - start_x) * fraction
             y = start_y + (end_y - start_y) * fraction
-            hb = Hitbox(o, self.HITBOX_SIZE, self.HITBOX_SIZE, (0, 0),
-                        damage=10, kbx=15, kby=13, angle=angle, stun=19)
+            hb = Hitbox(
+                o,
+                self.HITBOX_SIZE,
+                self.HITBOX_SIZE,
+                (0, 0),
+                damage=10,
+                kbx=15,
+                kby=13,
+                angle=angle,
+                stun=19,
+            )
             hb.already_hit = shared_hits
-            hb.on_hit = lambda target, owner=o: owner.effects.append(SliceBleed(owner, target))
+            hb.on_hit = lambda target, owner=o: owner.effects.append(
+                SliceBleed(owner, target)
+            )
             hb.set_active(True)
             hb.place(x, y, 1)
             self.dash_hitboxes.append(hb)
@@ -5423,7 +8162,7 @@ class SliceOrbitDash(Move):
 
 
 class Slice(Player):
-    sprite_name = "player"          # placeholder until Slice's character art is added
+    sprite_name = "player"  # placeholder until Slice's character art is added
     preview = "player"
     title = "Slice"
     blurb = "A blade fighter who builds a charged Down Heavy by landing hits."
@@ -5431,9 +8170,22 @@ class Slice(Player):
     CHARGE_MAX = 3
     BAR_SIZE = 16
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p",
-                 controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
         self.slice_charge = 0
         self.was_grounded = self.coyote_time == COYOTE_TIME
         self.slice_up_heavy_used = False
@@ -5441,7 +8193,7 @@ class Slice(Player):
         self.hud_tick = 0
         self.effects = []
 
-    #---------------- passive: three landed hits charge Down Heavy ----------------
+    # ---------------- passive: three landed hits charge Down Heavy ----------------
 
     def on_dealt_hit(self, damage, target):
         self.slice_charge = min(self.CHARGE_MAX, self.slice_charge + 1)
@@ -5458,7 +8210,7 @@ class Slice(Player):
             self.slice_up_heavy_used = False
         self.was_grounded = grounded
 
-    #---------------- bleed effect housekeeping ----------------
+    # ---------------- bleed effect housekeeping ----------------
 
     def update_attack(self, targets):
         super().update_attack(targets)
@@ -5483,15 +8235,23 @@ class Slice(Player):
     def cleanup(self):
         self.clear_effects()
 
-    #---------------- HUD ----------------
+    # ---------------- HUD ----------------
 
     def make_hud(self, x, y):
         colour = PLAYER_COLOURS[self.slot]
         self.meter_segments = []
         for i in range(self.CHARGE_MAX):
             segment_x = x - 22 + i * 22
-            segment = Box(self.BAR_SIZE, self.BAR_SIZE, (105, 105, 105),
-                          segment_x, y, border=2, border_colour="black", radius=0)
+            segment = Box(
+                self.BAR_SIZE,
+                self.BAR_SIZE,
+                (105, 105, 105),
+                segment_x,
+                y,
+                border=2,
+                border_colour="black",
+                radius=0,
+            )
             self.meter_segments.append(segment)
         self.meter_label = Text("DOWN B", x, y - 19, 15, colour, outline=2)
         self.hud_sprites = self.meter_segments + [self.meter_label]
@@ -5514,7 +8274,7 @@ class Slice(Player):
                 segment.alpha = 100
         self.meter_label.text = "DOWN B READY" if full else "DOWN B"
 
-    #---------------- input ----------------
+    # ---------------- input ----------------
 
     def attackChecks(self, targets=()):
         if not self.actionable:
@@ -5553,7 +8313,7 @@ class Slice(Player):
                 if not self.try_riposte(targets):
                     self.knife()
 
-    #---------------- HEAVY ----------------
+    # ---------------- HEAVY ----------------
 
     def orbit_dash(self):
         self.start_attack(SliceOrbitDash(self))
@@ -5574,45 +8334,119 @@ class Slice(Player):
             return
         self.slice_charge = 0
         if grounded:
-            self.start_attack(Attack(self, width=112, height=245, offset=(0, -130),
-                                     startup=9, active=6, recovery=24,
-                                     damage=18, knockbackx=11, knockbacky=44,
-                                     angle=90, stun=24))
+            self.start_attack(
+                Attack(
+                    self,
+                    width=112,
+                    height=245,
+                    offset=(0, -130),
+                    startup=9,
+                    active=6,
+                    recovery=24,
+                    damage=18,
+                    knockbackx=11,
+                    knockbacky=44,
+                    angle=90,
+                    stun=24,
+                )
+            )
         else:
             # Launch immediately when the aerial Down B is started, rather than
             # waiting for startup or the attack's recovery to finish.
             self.x_velocity = 0
             self.y_velocity = -17
             self.NoGravTimer = 0
-            self.start_attack(Attack(self, width=220, height=150, offset=(0, 105),
-                                     startup=6, active=8, recovery=26,
-                                     damage=19, knockbackx=16, knockbacky=52,
-                                     angle=-90, stun=26))
+            self.start_attack(
+                Attack(
+                    self,
+                    width=220,
+                    height=150,
+                    offset=(0, 105),
+                    startup=6,
+                    active=8,
+                    recovery=26,
+                    damage=19,
+                    knockbackx=16,
+                    knockbacky=52,
+                    angle=-90,
+                    stun=26,
+                )
+            )
 
-    #---------------- LIGHT ----------------
+    # ---------------- LIGHT ----------------
 
     def knife(self):
         def fire(owner):
-            knife_hit = Hitbox(owner, 18, 12, (0, 0), damage=4,
-                               kbx=8, kby=5, angle=16, stun=9)
-            knife_hit.on_hit = lambda target: owner.effects.append(SliceBleed(owner, target))
-            Projectile(owner.x + 20 * owner.facing, owner.y - 3, owner.facing,
-                       speed=19, lifetime=48, hitbox=knife_hit, angle=4, gravity=0.08)
-        self.start_attack(Attack(self, 1, 1, (0, 0), startup=5, active=0, recovery=12,
-                                 damage=0, knockbackx=0, knockbacky=0,
-                                 angle=0, stun=0, on_fire=fire))
+            knife_hit = Hitbox(
+                owner, 18, 12, (0, 0), damage=4, kbx=8, kby=5, angle=16, stun=9
+            )
+            knife_hit.on_hit = lambda target: owner.effects.append(
+                SliceBleed(owner, target)
+            )
+            Projectile(
+                owner.x + 20 * owner.facing,
+                owner.y - 3,
+                owner.facing,
+                speed=19,
+                lifetime=48,
+                hitbox=knife_hit,
+                angle=4,
+                gravity=0.08,
+            )
+
+        self.start_attack(
+            Attack(
+                self,
+                1,
+                1,
+                (0, 0),
+                startup=5,
+                active=0,
+                recovery=12,
+                damage=0,
+                knockbackx=0,
+                knockbacky=0,
+                angle=0,
+                stun=0,
+                on_fire=fire,
+            )
+        )
 
     def side_slash(self):
-        self.start_attack(Attack(self, width=58, height=36, offset=(32, 0),
-                                 startup=3, active=4, recovery=8,
-                                 damage=5, knockbackx=10, knockbacky=6,
-                                 angle=24, stun=10))
+        self.start_attack(
+            Attack(
+                self,
+                width=58,
+                height=36,
+                offset=(32, 0),
+                startup=3,
+                active=4,
+                recovery=8,
+                damage=5,
+                knockbackx=10,
+                knockbacky=6,
+                angle=24,
+                stun=10,
+            )
+        )
 
     def rising_slash(self):
-        self.start_attack(Attack(self, width=52, height=86, offset=(10, -42),
-                                 startup=4, active=5, recovery=9,
-                                 damage=6, knockbackx=6, knockbacky=12,
-                                 angle=90, stun=12))
+        self.start_attack(
+            Attack(
+                self,
+                width=52,
+                height=86,
+                offset=(10, -42),
+                startup=4,
+                active=5,
+                recovery=9,
+                damage=6,
+                knockbackx=6,
+                knockbacky=12,
+                angle=90,
+                stun=12,
+            )
+        )
 
     def ground_stab(self):
         self.start_attack(SliceGroundStab(self))
@@ -5621,26 +8455,42 @@ class Slice(Player):
         def bounce(owner):
             owner.y_velocity = -12
             owner.NoGravTimer = 0
-        self.start_attack(Attack(self, width=56, height=52, offset=(0, 30),
-                                 startup=3, active=10, recovery=10,
-                                 damage=6, knockbackx=7, knockbacky=12,
-                                 angle=-82, stun=12, on_connect=bounce))
+
+        self.start_attack(
+            Attack(
+                self,
+                width=56,
+                height=52,
+                offset=(0, 30),
+                startup=3,
+                active=10,
+                recovery=10,
+                damage=6,
+                knockbackx=7,
+                knockbacky=12,
+                angle=-82,
+                stun=12,
+                on_connect=bounce,
+            )
+        )
 
 
-
-#==========================================================
+# ==========================================================
 # CHARACTER: GODHUNTER
-#==========================================================
+# ==========================================================
+
 
 class GodhunterSpike:
     """A thrown spike that can hit while travelling, then erupts upward on landing."""
+
     def __init__(self, owner, x, y, vx, vy):
         self.owner, self.x, self.y = owner, x, y
         self.vx, self.vy = vx, vy
         self.age = 0
         self.erupting = False
-        self.hitbox = Hitbox(owner, 24, 24, (0, 0), damage=4,
-                             kbx=5, kby=4, angle=18, stun=12)
+        self.hitbox = Hitbox(
+            owner, 24, 24, (0, 0), damage=4, kbx=5, kby=4, angle=18, stun=12
+        )
         self.hitbox.set_active(True)
         self.done = False
 
@@ -5669,10 +8519,17 @@ class GodhunterSpike:
                 self.hitbox.offset = (0, -29)
                 self.hitbox.already_hit.clear()
                 self.hitbox.set_active(True)
-                Particles.burst(self.x, self.y - 8, count=14,
-                                colour=(190, 205, 225), speed=(2, 6),
-                                life=(12, 24), size=(2, 5), gravity=0.12,
-                                drag=0.94)
+                Particles.burst(
+                    self.x,
+                    self.y - 8,
+                    count=14,
+                    colour=(190, 205, 225),
+                    speed=(2, 6),
+                    life=(12, 24),
+                    size=(2, 5),
+                    gravity=0.12,
+                    drag=0.94,
+                )
         else:
             self.hitbox.place(self.x, self.y, self.owner.facing)
             self.hitbox.check(targets, self.owner.facing)
@@ -5689,11 +8546,15 @@ class GodhunterSpike:
 
 class GodhunterTeleportDive(Move):
     """Teleport to the top of the view, steer briefly, then dive. A hit rebounds into a second spike."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "steer", 38
-        self.hitbox = self.add_hitbox(Hitbox(owner, 64, 92, (0, 35), damage=10,
-                                             kbx=10, kby=17, angle=-88, stun=20))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner, 64, 92, (0, 35), damage=10, kbx=10, kby=17, angle=-88, stun=20
+            )
+        )
         # Keep the player's current horizontal position; move them to the top of the view.
         owner.y = Stage.camera.y - Screen.height / 2 + 48
         owner.x_velocity = owner.y_velocity = 0
@@ -5704,7 +8565,7 @@ class GodhunterTeleportDive(Move):
         if self.state == "steer":
             o.NoGravTimer = 2
             o.y_velocity = 0
-            o.x_velocity = (-7 if o.held("left") else 7 if o.held("right") else 0)
+            o.x_velocity = -7 if o.held("left") else 7 if o.held("right") else 0
             self.timer -= 1
             if self.timer <= 0:
                 self.state, self.timer = "dive", 90
@@ -5731,15 +8592,16 @@ class GodhunterTeleportDive(Move):
                     self.end(recovery=12)
 
 
-
 class GodhunterSideCharge(Move):
     """Fast horizontal charge. Holding Heavy extends its travel."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.timer = 0
         self.distance = 0
-        self.hitbox = self.add_hitbox(Hitbox(owner, 78, 42, (38, 0), damage=9,
-                                             kbx=14, kby=5, angle=12, stun=18))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 78, 42, (38, 0), damage=9, kbx=14, kby=5, angle=12, stun=18)
+        )
         self.hitbox.set_active(True)
         owner.x_velocity = 0
         owner.y_velocity = 0
@@ -5767,11 +8629,13 @@ class GodhunterSideCharge(Move):
 
 class GodhunterDownHeavy(Move):
     """Rise, then make a wide horizontal strike on the way down."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "rise", 12
-        self.hitbox = self.add_hitbox(Hitbox(owner, 116, 48, (0, 20), damage=11,
-                                             kbx=15, kby=8, angle=8, stun=20))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 116, 48, (0, 20), damage=11, kbx=15, kby=8, angle=8, stun=20)
+        )
         owner.y_velocity = -15
         owner.NoGravTimer = 14
 
@@ -5799,11 +8663,15 @@ class GodhunterDownHeavy(Move):
 
 class GodhunterAerialDownHeavy(Move):
     """A downward dash that bounces Godhunter upward when it catches an opponent."""
+
     def __init__(self, owner):
         super().__init__(owner)
         self.timer = 24
-        self.hitbox = self.add_hitbox(Hitbox(owner, 54, 74, (0, 34), damage=10,
-                                             kbx=14, kby=13, angle=-42, stun=20))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner, 54, 74, (0, 34), damage=10, kbx=14, kby=13, angle=-42, stun=20
+            )
+        )
         self.hitbox.set_active(True)
         owner.x_velocity = 0
         owner.y_velocity = 19
@@ -5831,24 +8699,37 @@ class GodhunterAerialDownHeavy(Move):
 
 class GodhunterExecuteRiposte(Move):
     """A special riposte that executes opponents above 100% and creates a screen-height column."""
+
     def __init__(self, owner, victim):
         super().__init__(owner)
         self.timer = 3
         self.victim = victim
         self.execute = victim.health > 100
-        self.hitbox = self.add_hitbox(Hitbox(owner, 90, 70, (35, 0), damage=35,
-                                             kbx=3, kby=3, angle=45, stun=30))
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 90, 70, (35, 0), damage=35, kbx=3, kby=3, angle=45, stun=30)
+        )
         self.hitbox.set_active(True)
         self.hitbox.on_hit = self._on_riposte_hit
 
     def _on_riposte_hit(self, target):
         if self.execute and target is self.victim:
             target.force_ko = True
-            column = Hitbox(self.owner, 72, Screen.height * 2, (0, 0),
-                            damage=24, kbx=10, kby=14, angle=90, stun=24)
+            column = Hitbox(
+                self.owner,
+                72,
+                Screen.height * 2,
+                (0, 0),
+                damage=24,
+                kbx=10,
+                kby=14,
+                angle=90,
+                stun=24,
+            )
             column.set_active(True)
             column.place(target.x, target.y, 1)
-            column.check([p for p in players if p is not self.owner and p is not target], 1)
+            column.check(
+                [p for p in players if p is not self.owner and p is not target], 1
+            )
             column.delete()
 
     def update(self, targets):
@@ -5867,9 +8748,22 @@ class Godhunter(Player):
 
     MAX_HITS = 10
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p",
-                 controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
         self.hits_taken = 0
         self.used_up_special = False
         self.used_side_special = False
@@ -5877,8 +8771,9 @@ class Godhunter(Player):
 
     def make_hud(self, x, y):
         super().make_hud(x, y)
-        self.hits_left_hud = Text(f"HITS LEFT  {self.MAX_HITS}", x, y - 18,
-                                  20, "white", outline=2)
+        self.hits_left_hud = Text(
+            f"HITS LEFT  {self.MAX_HITS}", x, y - 18, 20, "white", outline=2
+        )
         self.hud_sprites.append(self.hits_left_hud)
 
     def update_hud(self):
@@ -5910,9 +8805,13 @@ class Godhunter(Player):
         return self.hits_taken >= self.MAX_HITS
 
     def try_riposte(self, targets):
-        near = [t for t in targets if t.parried_timer > 0
-                and abs(t.x - self.x) <= RIPOSTE_RANGE_X
-                and abs(t.y - self.y) <= RIPOSTE_RANGE_Y]
+        near = [
+            t
+            for t in targets
+            if t.parried_timer > 0
+            and abs(t.x - self.x) <= RIPOSTE_RANGE_X
+            and abs(t.y - self.y) <= RIPOSTE_RANGE_Y
+        ]
         if not near:
             return False
         victim = min(near, key=lambda t: abs(t.x - self.x))
@@ -5932,15 +8831,22 @@ class Godhunter(Player):
 
         if light:
             if down:
-                if grounded: self.pull_shot()
-                else: self.dive_slash()
-            elif up: self.up_slash()
-            elif side: self.side_slash()
-            elif not self.try_riposte(targets): self.spike_burst()
+                if grounded:
+                    self.pull_shot()
+                else:
+                    self.dive_slash()
+            elif up:
+                self.up_slash()
+            elif side:
+                self.side_slash()
+            elif not self.try_riposte(targets):
+                self.spike_burst()
         else:
             if down:
-                if grounded: self.rising_cross()
-                else: self.aerial_dive()
+                if grounded:
+                    self.rising_cross()
+                else:
+                    self.aerial_dive()
             elif up:
                 if not self.used_up_special:
                     self.used_up_special = True
@@ -5949,67 +8855,106 @@ class Godhunter(Player):
                 if not self.used_side_special:
                     self.used_side_special = True
                     self.side_charge()
-            else: self.heavy_bolt()
+            else:
+                self.heavy_bolt()
 
-    #---------------- LIGHT ----------------
+    # ---------------- LIGHT ----------------
 
     def up_slash(self):
-        self.start_attack(Attack(self, 52, 86, (8, -42), 4, 5, 9,
-                                 6, 6, 12, 90, 12))
+        self.start_attack(Attack(self, 52, 86, (8, -42), 4, 5, 9, 6, 6, 12, 90, 12))
 
     def side_slash(self):
-        self.start_attack(Attack(self, 68, 38, (34, 0), 3, 4, 8,
-                                 5, 10, 6, 20, 10))
+        self.start_attack(Attack(self, 68, 38, (34, 0), 3, 4, 8, 5, 10, 6, 20, 10))
 
     def spike_burst(self):
         def fire(owner):
             for fan in (-32, -16, 0, 16, 32):
                 angle = math.radians(fan)
-                spike = GodhunterSpike(owner, owner.x + 14 * owner.facing,
-                                       owner.y - 2, 8 * math.cos(angle) * owner.facing,
-                                       -8 * math.sin(angle) - 2.5)
+                spike = GodhunterSpike(
+                    owner,
+                    owner.x + 14 * owner.facing,
+                    owner.y - 2,
+                    8 * math.cos(angle) * owner.facing,
+                    -8 * math.sin(angle) - 2.5,
+                )
                 projectiles.append(spike)
-        self.start_attack(Attack(self, 1, 1, (0, 0), 6, 0, 16,
-                                 0, 0, 0, 0, 0, on_fire=fire))
+
+        self.start_attack(
+            Attack(self, 1, 1, (0, 0), 6, 0, 16, 0, 0, 0, 0, 0, on_fire=fire)
+        )
 
     def pull_shot(self):
         def fire(owner):
-            hb = Hitbox(owner, 22, 22, (0, 0), damage=4, kbx=4, kby=4,
-                        angle=0, stun=14)
+            hb = Hitbox(owner, 22, 22, (0, 0), damage=4, kbx=4, kby=4, angle=0, stun=14)
+
             def pull(target):
                 dx, dy = owner.x - target.x, owner.y - target.y
                 dist = math.hypot(dx, dy) or 1
                 target.x_velocity = dx / dist * 12
                 target.y_velocity = dy / dist * 12
+
             hb.on_hit = pull
-            Projectile(owner.x + 18 * owner.facing, owner.y, owner.facing,
-                       speed=13, lifetime=55, hitbox=hb, angle=0, gravity=0.02)
-        self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 14,
-                                 0, 0, 0, 0, 0, on_fire=fire))
+            Projectile(
+                owner.x + 18 * owner.facing,
+                owner.y,
+                owner.facing,
+                speed=13,
+                lifetime=55,
+                hitbox=hb,
+                angle=0,
+                gravity=0.02,
+            )
+
+        self.start_attack(
+            Attack(self, 1, 1, (0, 0), 5, 0, 14, 0, 0, 0, 0, 0, on_fire=fire)
+        )
 
     def dive_slash(self):
         def bounce(owner):
             owner.y_velocity = -13
             owner.NoGravTimer = 0
             for fan in (-24, -8, 8, 24):
-                hb = Hitbox(owner, 14, 14, (0, 0), damage=3,
-                            kbx=3, kby=7, angle=88, stun=10)
-                Projectile(owner.x, owner.y + 8, owner.facing, speed=5,
-                           lifetime=24, hitbox=hb, angle=fan, gravity=0.16)
-        self.start_attack(Attack(self, 58, 48, (0, 28), 3, 8, 10,
-                                 6, 7, 12, -82, 12, on_connect=bounce))
+                hb = Hitbox(
+                    owner, 14, 14, (0, 0), damage=3, kbx=3, kby=7, angle=88, stun=10
+                )
+                Projectile(
+                    owner.x,
+                    owner.y + 8,
+                    owner.facing,
+                    speed=5,
+                    lifetime=24,
+                    hitbox=hb,
+                    angle=fan,
+                    gravity=0.16,
+                )
 
-    #---------------- HEAVY ----------------
+        self.start_attack(
+            Attack(
+                self, 58, 48, (0, 28), 3, 8, 10, 6, 7, 12, -82, 12, on_connect=bounce
+            )
+        )
+
+    # ---------------- HEAVY ----------------
 
     def heavy_bolt(self):
         def fire(owner):
-            hb = Hitbox(owner, 30, 30, (0, 0), damage=14,
-                        kbx=14, kby=10, angle=14, stun=26)
-            Projectile(owner.x + 20 * owner.facing, owner.y,
-                       owner.facing, speed=20, lifetime=65,
-                       hitbox=hb, angle=0, gravity=0.55)
-        self.start_attack(Attack(self, 1, 1, (0, 0), 10, 0, 20,
-                                 0, 0, 0, 0, 0, on_fire=fire))
+            hb = Hitbox(
+                owner, 30, 30, (0, 0), damage=14, kbx=14, kby=10, angle=14, stun=26
+            )
+            Projectile(
+                owner.x + 20 * owner.facing,
+                owner.y,
+                owner.facing,
+                speed=20,
+                lifetime=65,
+                hitbox=hb,
+                angle=0,
+                gravity=0.55,
+            )
+
+        self.start_attack(
+            Attack(self, 1, 1, (0, 0), 10, 0, 20, 0, 0, 0, 0, 0, on_fire=fire)
+        )
 
     def teleport_dive(self):
         self.start_attack(GodhunterTeleportDive(self))
@@ -6024,12 +8969,10 @@ class Godhunter(Player):
         self.start_attack(GodhunterAerialDownHeavy(self))
 
 
-
-
-
-#==========================================================
+# ==========================================================
 # CHARACTER: MR CLAUS
-#==========================================================
+# ==========================================================
+
 
 def claus_colour(owner):
     return PLAYER_COLOURS[owner.slot] if owner.slot is not None else (210, 230, 255)
@@ -6037,15 +8980,27 @@ def claus_colour(owner):
 
 class ClausSnowSpike:
     """Small snow spikes fall onto airborne foes and rise beneath grounded foes."""
+
     def __init__(self, owner, target, colour):
         self.owner, self.target, self.colour = owner, target, colour
         self.grounded = target.coyote_time == COYOTE_TIME
         self.x = target.x + sim_rng.randint(-18, 18)
-        self.y = target.y + 38 if self.grounded else Stage.camera.y - Screen.height / 2 - 24
+        self.y = (
+            target.y + 38 if self.grounded else Stage.camera.y - Screen.height / 2 - 24
+        )
         self.timer = 90
-        self.hitbox = Hitbox(owner, 22, 34, (0, 0), damage=3,
-                             kbx=4, kby=7, angle=90 if self.grounded else -90,
-                             stun=11, colour=colour)
+        self.hitbox = Hitbox(
+            owner,
+            22,
+            34,
+            (0, 0),
+            damage=3,
+            kbx=4,
+            kby=7,
+            angle=90 if self.grounded else -90,
+            stun=11,
+            colour=colour,
+        )
         self.hitbox.set_active(True)
         self.hitbox.projectile = self
 
@@ -6055,8 +9010,16 @@ class ClausSnowSpike:
         self.y += -9 if self.grounded else 9
         self.hitbox.place(self.x, self.y, 1)
         if self.hitbox.check(targets, 1):
-            Particles.burst(self.x, self.y, count=5, colour=self.colour,
-                            speed=(1, 4), life=(8, 15), size=(2, 4), gravity=0.1)
+            Particles.burst(
+                self.x,
+                self.y,
+                count=5,
+                colour=self.colour,
+                speed=(1, 4),
+                life=(8, 15),
+                size=(2, 4),
+                gravity=0.1,
+            )
             self.delete()
             if self in projectiles:
                 projectiles.remove(self)
@@ -6079,12 +9042,23 @@ class ClausSnowSpike:
 
 class ClausSleighDrop:
     """A falling sleigh that bursts into a radial volley of snowballs."""
+
     def __init__(self, owner, x, colour):
         self.owner, self.x, self.colour = owner, x, colour
         self.y = Stage.camera.y - Screen.height / 2 - 30
         self.vy = 10
-        self.hitbox = Hitbox(owner, 34, 24, (0, 0), damage=4,
-                             kbx=5, kby=8, angle=-75, stun=12, colour=colour)
+        self.hitbox = Hitbox(
+            owner,
+            34,
+            24,
+            (0, 0),
+            damage=4,
+            kbx=5,
+            kby=8,
+            angle=-75,
+            stun=12,
+            colour=colour,
+        )
         self.hitbox.set_active(True)
 
     def explode(self, targets):
@@ -6092,18 +9066,41 @@ class ClausSleighDrop:
         self.hitbox.delete()
         if self in projectiles:
             projectiles.remove(self)
-        Particles.burst(x, y, count=28, colour=self.colour,
-                        speed=(3, 10), life=(12, 28), size=(2, 5),
-                        gravity=0.12, drag=0.94)
+        Particles.burst(
+            x,
+            y,
+            count=28,
+            colour=self.colour,
+            speed=(3, 10),
+            life=(12, 28),
+            size=(2, 5),
+            gravity=0.12,
+            drag=0.94,
+        )
         for degrees in range(0, 360, 36):
             a = math.radians(degrees)
             vx, vy = math.cos(a), math.sin(a)
             facing = 1 if vx >= 0 else -1
-            angle = math.degrees(math.atan2(-vy, abs(vx))) if abs(vx) > 0.001 else (90 if vy < 0 else -90)
-            hb = Hitbox(self.owner, 17, 17, (0, 0), damage=2,
-                        kbx=4, kby=5, angle=angle, stun=9, colour=self.colour)
-            Projectile(x, y, facing, speed=8, lifetime=38, hitbox=hb,
-                       angle=angle, gravity=0.12)
+            angle = (
+                math.degrees(math.atan2(-vy, abs(vx)))
+                if abs(vx) > 0.001
+                else (90 if vy < 0 else -90)
+            )
+            hb = Hitbox(
+                self.owner,
+                17,
+                17,
+                (0, 0),
+                damage=2,
+                kbx=4,
+                kby=5,
+                angle=angle,
+                stun=9,
+                colour=self.colour,
+            )
+            Projectile(
+                x, y, facing, speed=8, lifetime=38, hitbox=hb, angle=angle, gravity=0.12
+            )
 
     def update(self, targets, tilemap):
         self.y += self.vy
@@ -6122,11 +9119,22 @@ class ClausSleighDrop:
 
 class ClausGasCloud:
     """A lingering, weak damaging cloud from an enemy-opened present."""
+
     def __init__(self, owner, x, y, colour):
         self.owner = owner
         self.timer = 105
-        self.hitbox = Hitbox(owner, 100, 66, (0, 0), damage=3,
-                             kbx=4, kby=5, angle=45, stun=10, colour=colour)
+        self.hitbox = Hitbox(
+            owner,
+            100,
+            66,
+            (0, 0),
+            damage=3,
+            kbx=4,
+            kby=5,
+            angle=45,
+            stun=10,
+            colour=colour,
+        )
         self.hitbox.set_active(True)
         self.hitbox.zone.x, self.hitbox.zone.y = x, y
 
@@ -6144,12 +9152,23 @@ class ClausGasCloud:
 
 class ClausPresent:
     """A present arms after three seconds and opens when a fighter walks over it."""
+
     def __init__(self, owner, x, y, colour):
         self.owner, self.x, self.y, self.colour = owner, x, y, colour
         self.timer = 180
         self.ready = False
-        self.hitbox = Hitbox(owner, 30, 24, (0, 0), damage=0,
-                             kbx=0, kby=0, angle=0, stun=0, colour=colour)
+        self.hitbox = Hitbox(
+            owner,
+            30,
+            24,
+            (0, 0),
+            damage=0,
+            kbx=0,
+            kby=0,
+            angle=0,
+            stun=0,
+            colour=colour,
+        )
         self.hitbox.set_active(True)
         self.hitbox.place(x, y, 1)
 
@@ -6175,34 +9194,85 @@ class ClausPresent:
 
         trap = sim_rng.randrange(3)
         if trap == 0:
-            blast = Hitbox(self.owner, 112, 92, (0, 0), damage=9,
-                           kbx=10, kby=11, angle=45, stun=17,
-                           mode="radial", colour=self.colour)
+            blast = Hitbox(
+                self.owner,
+                112,
+                92,
+                (0, 0),
+                damage=9,
+                kbx=10,
+                kby=11,
+                angle=45,
+                stun=17,
+                mode="radial",
+                colour=self.colour,
+            )
             blast.set_active(True)
             blast.place(x, y, 1)
             blast.check(targets, 1)
             blast.delete()
-            Particles.burst(x, y, count=32, colour=self.colour,
-                            speed=(3, 11), life=(12, 26), size=(2, 5), gravity=0.12)
+            Particles.burst(
+                x,
+                y,
+                count=32,
+                colour=self.colour,
+                speed=(3, 11),
+                life=(12, 26),
+                size=(2, 5),
+                gravity=0.12,
+            )
         elif trap == 1:
             projectiles.append(ClausGasCloud(self.owner, x, y, self.colour))
-            Particles.burst(x, y, count=20, colour=self.colour,
-                            speed=(1, 5), life=(20, 40), size=(3, 7), gravity=-0.02)
+            Particles.burst(
+                x,
+                y,
+                count=20,
+                colour=self.colour,
+                speed=(1, 5),
+                life=(20, 40),
+                size=(3, 7),
+                gravity=-0.02,
+            )
         else:
-            hb = Hitbox(self.owner, 34, 34, (0, 0), damage=12,
-                        kbx=12, kby=16, angle=90, stun=22, colour=self.colour)
-            Projectile(x, y, 1, speed=17, lifetime=55, hitbox=hb,
-                       angle=90, gravity=0.1)
-            Particles.burst(x, y, count=14, colour=self.colour,
-                            speed=(2, 7), life=(10, 20), size=(2, 4), gravity=0.1)
+            hb = Hitbox(
+                self.owner,
+                34,
+                34,
+                (0, 0),
+                damage=12,
+                kbx=12,
+                kby=16,
+                angle=90,
+                stun=22,
+                colour=self.colour,
+            )
+            Projectile(x, y, 1, speed=17, lifetime=55, hitbox=hb, angle=90, gravity=0.1)
+            Particles.burst(
+                x,
+                y,
+                count=14,
+                colour=self.colour,
+                speed=(2, 7),
+                life=(10, 20),
+                size=(2, 4),
+                gravity=0.1,
+            )
 
     def update(self, targets, tilemap):
         if not self.ready:
             self.timer -= 1
             if self.timer <= 0:
                 self.ready = True
-                Particles.burst(self.x, self.y, count=12, colour=self.colour,
-                                speed=(1, 4), life=(12, 22), size=(2, 4), gravity=0.1)
+                Particles.burst(
+                    self.x,
+                    self.y,
+                    count=12,
+                    colour=self.colour,
+                    speed=(1, 4),
+                    life=(12, 22),
+                    size=(2, 4),
+                    gravity=0.1,
+                )
         if not self.ready:
             return
         self.hitbox.place(self.x, self.y, 1)
@@ -6223,12 +9293,23 @@ class ClausPresent:
 
 class ClausChristmasTree:
     """Grows from the nearest floor point, even if summoned in mid-air."""
+
     def __init__(self, owner, x, floor_y, colour):
         self.owner, self.x, self.floor_y = owner, x, floor_y
         self.facing, self.colour = owner.facing, colour
         self.timer, self.height = 48, 8
-        self.hitbox = Hitbox(owner, 52, 8, (0, 0), damage=7,
-                             kbx=7, kby=13, angle=90, stun=16, colour=colour)
+        self.hitbox = Hitbox(
+            owner,
+            52,
+            8,
+            (0, 0),
+            damage=7,
+            kbx=7,
+            kby=13,
+            angle=90,
+            stun=16,
+            colour=colour,
+        )
         self.hitbox.set_active(True)
         self.place()
 
@@ -6254,16 +9335,53 @@ class ClausChristmasTree:
 
 class ClausHatCombo(Move):
     """Three quick hat swings: forward, overhead, then across the opposite side."""
+
     def __init__(self, owner, colour):
         super().__init__(owner)
         self.timer = 15
         self.swings = [
-            self.add_hitbox(Hitbox(owner, 58, 34, (34, 2), damage=4,
-                                   kbx=7, kby=5, angle=22, stun=10, colour=colour)),
-            self.add_hitbox(Hitbox(owner, 46, 58, (0, -32), damage=4,
-                                   kbx=5, kby=8, angle=90, stun=10, colour=colour)),
-            self.add_hitbox(Hitbox(owner, 58, 34, (-34, 2), damage=4,
-                                   kbx=7, kby=5, angle=158, stun=10, colour=colour))
+            self.add_hitbox(
+                Hitbox(
+                    owner,
+                    58,
+                    34,
+                    (34, 2),
+                    damage=4,
+                    kbx=7,
+                    kby=5,
+                    angle=22,
+                    stun=10,
+                    colour=colour,
+                )
+            ),
+            self.add_hitbox(
+                Hitbox(
+                    owner,
+                    46,
+                    58,
+                    (0, -32),
+                    damage=4,
+                    kbx=5,
+                    kby=8,
+                    angle=90,
+                    stun=10,
+                    colour=colour,
+                )
+            ),
+            self.add_hitbox(
+                Hitbox(
+                    owner,
+                    58,
+                    34,
+                    (-34, 2),
+                    damage=4,
+                    kbx=7,
+                    kby=5,
+                    angle=158,
+                    stun=10,
+                    colour=colour,
+                )
+            ),
         ]
         for hb in self.swings:
             hb.set_active(False)
@@ -6284,6 +9402,7 @@ class ClausHatCombo(Move):
 
 class ClausSleighRide(Move):
     """Short steerable flight in the sleigh. Recharges when Claus lands."""
+
     def __init__(self, owner, colour):
         super().__init__(owner)
         self.timer = 115
@@ -6316,6 +9435,7 @@ class ClausSleighRide(Move):
 
 class ClausSackCapture(Move):
     """Carries an opponent in the sack until Claus throws them or the timer expires."""
+
     def __init__(self, carrier, victim):
         super().__init__(victim)
         self.carrier = carrier
@@ -6358,9 +9478,20 @@ class ClausSackGrab(Move):
     def __init__(self, owner, colour):
         super().__init__(owner)
         self.timer = 8
-        self.hitbox = self.add_hitbox(Hitbox(owner, 34, 42, (28, 0),
-                                             damage=2, kbx=2, kby=2,
-                                             angle=15, stun=8, colour=colour))
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner,
+                34,
+                42,
+                (28, 0),
+                damage=2,
+                kbx=2,
+                kby=2,
+                angle=15,
+                stun=8,
+                colour=colour,
+            )
+        )
         self.hitbox.set_active(True)
         self.hitbox.on_hit = self.capture
 
@@ -6369,8 +9500,16 @@ class ClausSackGrab(Move):
             return
         target.start_attack(ClausSackCapture(self.owner, target))
         self.owner.captive = target
-        Particles.burst(target.x, target.y, count=12, colour=claus_colour(self.owner),
-                        speed=(2, 6), life=(12, 24), size=(2, 5), gravity=0.1)
+        Particles.burst(
+            target.x,
+            target.y,
+            count=12,
+            colour=claus_colour(self.owner),
+            speed=(2, 6),
+            life=(12, 24),
+            size=(2, 5),
+            gravity=0.1,
+        )
 
     def update(self, targets):
         self.hitbox.place(self.owner.x, self.owner.y, self.facing)
@@ -6388,9 +9527,22 @@ class MrClaus(Player):
     STORM_DURATION = 360
     STORM_INTERVAL = 17
 
-    def __init__(self, currentLevel, name, x=None, y=None, size=100, spawnIcon="p",
-                 controls=None, pad=None, pad_controls=None, slot=None):
-        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+    def __init__(
+        self,
+        currentLevel,
+        name,
+        x=None,
+        y=None,
+        size=100,
+        spawnIcon="p",
+        controls=None,
+        pad=None,
+        pad_controls=None,
+        slot=None,
+    ):
+        super().__init__(
+            currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
+        )
         self.snow_charge = 0
         self.storm_timer = self.storm_spawn_timer = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
@@ -6403,9 +9555,19 @@ class MrClaus(Player):
 
     def make_hud(self, x, y):
         colour = claus_colour(self)
-        self.snow_hud = [Box(12, 20, colour, x - 30 + i * 15, y,
-                             border=2, border_colour="black", radius=3)
-                         for i in range(5)]
+        self.snow_hud = [
+            Box(
+                12,
+                20,
+                colour,
+                x - 30 + i * 15,
+                y,
+                border=2,
+                border_colour="black",
+                radius=3,
+            )
+            for i in range(5)
+        ]
         self.hud_sprites = self.snow_hud
 
     def update_hud(self):
@@ -6420,9 +9582,17 @@ class MrClaus(Player):
             self.snow_charge = 0
             self.storm_timer = self.STORM_DURATION
             self.storm_spawn_timer = 1
-            Particles.burst(self.x, self.y, count=36, colour=claus_colour(self),
-                            speed=(2, 8), life=(20, 42), size=(2, 5),
-                            gravity=-0.03, drag=0.97)
+            Particles.burst(
+                self.x,
+                self.y,
+                count=36,
+                colour=claus_colour(self),
+                speed=(2, 8),
+                life=(20, 42),
+                size=(2, 5),
+                gravity=-0.03,
+                drag=0.97,
+            )
             ui.feed.add("A snowstorm is rolling in!", claus_colour(self))
 
     def handle_movement(self, currentLevel):
@@ -6449,13 +9619,27 @@ class MrClaus(Player):
                 projectiles.append(ClausSnowSpike(self, target, claus_colour(self)))
                 self.storm_spawn_timer = self.STORM_INTERVAL
                 Particles.burst(
-                    Stage.camera.x + sim_rng.randint(-Screen.width // 2, Screen.width // 2),
-                    Stage.camera.y - Screen.height / 2 + 8, count=2,
-                    colour=claus_colour(self), speed=(1, 3),
-                    life=(12, 24), size=(2, 4), gravity=0.08)
+                    Stage.camera.x
+                    + sim_rng.randint(-Screen.width // 2, Screen.width // 2),
+                    Stage.camera.y - Screen.height / 2 + 8,
+                    count=2,
+                    colour=claus_colour(self),
+                    speed=(1, 3),
+                    life=(12, 24),
+                    size=(2, 4),
+                    gravity=0.08,
+                )
             if self.storm_timer == 0:
-                Particles.burst(self.x, self.y, count=18, colour=claus_colour(self),
-                                speed=(2, 6), life=(12, 26), size=(2, 4), gravity=0.1)
+                Particles.burst(
+                    self.x,
+                    self.y,
+                    count=18,
+                    colour=claus_colour(self),
+                    speed=(2, 6),
+                    life=(12, 26),
+                    size=(2, 4),
+                    gravity=0.1,
+                )
 
     def stop_storm(self):
         self.storm_timer = self.storm_spawn_timer = 0
@@ -6466,7 +9650,9 @@ class MrClaus(Player):
 
     def reset_state(self):
         self.stop_storm()
-        if self.captive is not None and isinstance(self.captive.current_attack, ClausSackCapture):
+        if self.captive is not None and isinstance(
+            self.captive.current_attack, ClausSackCapture
+        ):
             self.captive.current_attack.release(False)
         if self.present is not None:
             self.present.delete()
@@ -6482,7 +9668,9 @@ class MrClaus(Player):
 
     def cleanup(self):
         self.stop_storm()
-        if self.captive is not None and isinstance(self.captive.current_attack, ClausSackCapture):
+        if self.captive is not None and isinstance(
+            self.captive.current_attack, ClausSackCapture
+        ):
             self.captive.current_attack.release(False)
         if self.present is not None:
             self.present.delete()
@@ -6492,10 +9680,28 @@ class MrClaus(Player):
 
     def fire_snowball(self, angle=0, speed=11, damage=3, kbx=5, kby=5):
         colour = claus_colour(self)
-        hb = Hitbox(self, 18, 18, (0, 0), damage=damage,
-                    kbx=kbx, kby=kby, angle=angle, stun=10, colour=colour)
-        Projectile(self.x + 20 * self.facing, self.y, self.facing,
-                   speed=speed, lifetime=55, hitbox=hb, angle=angle, gravity=0.08)
+        hb = Hitbox(
+            self,
+            18,
+            18,
+            (0, 0),
+            damage=damage,
+            kbx=kbx,
+            kby=kby,
+            angle=angle,
+            stun=10,
+            colour=colour,
+        )
+        Projectile(
+            self.x + 20 * self.facing,
+            self.y,
+            self.facing,
+            speed=speed,
+            lifetime=55,
+            hitbox=hb,
+            angle=angle,
+            gravity=0.08,
+        )
 
     def cannon(self):
         if self.cannon_cooldown > 0 or self.cannon_timer > 0:
@@ -6505,9 +9711,16 @@ class MrClaus(Player):
                 self.fire_snowball(angle, speed=12, damage=4, kbx=7, kby=6)
             self.cannon_shots = 0
             self.cannon_cooldown = 150
-            Particles.burst(self.x + 22 * self.facing, self.y, count=18,
-                            colour=claus_colour(self), speed=(2, 7),
-                            life=(10, 22), size=(2, 4), gravity=0.1)
+            Particles.burst(
+                self.x + 22 * self.facing,
+                self.y,
+                count=18,
+                colour=claus_colour(self),
+                speed=(2, 7),
+                life=(10, 22),
+                size=(2, 4),
+                gravity=0.1,
+            )
             return
         self.fire_snowball(speed=11, damage=2, kbx=4, kby=4)
         self.cannon_shots += 1
@@ -6519,19 +9732,42 @@ class MrClaus(Player):
     def side_light(self):
         def fire(owner):
             colour = claus_colour(owner)
-            hb = Hitbox(owner, 20, 20, (0, 0), damage=3,
-                        kbx=5, kby=5, angle=20, stun=10, colour=colour)
-            Projectile(owner.x + 22 * owner.facing, owner.y - 2, owner.facing,
-                       speed=9, lifetime=42, hitbox=hb, angle=12, gravity=0.12)
-        self.start_attack(Attack(self, 60, 42, (32, 0), 3, 4, 8,
-                                 5, 8, 6, 18, 11, on_fire=fire))
+            hb = Hitbox(
+                owner,
+                20,
+                20,
+                (0, 0),
+                damage=3,
+                kbx=5,
+                kby=5,
+                angle=20,
+                stun=10,
+                colour=colour,
+            )
+            Projectile(
+                owner.x + 22 * owner.facing,
+                owner.y - 2,
+                owner.facing,
+                speed=9,
+                lifetime=42,
+                hitbox=hb,
+                angle=12,
+                gravity=0.12,
+            )
+
+        self.start_attack(
+            Attack(self, 60, 42, (32, 0), 3, 4, 8, 5, 8, 6, 18, 11, on_fire=fire)
+        )
 
     def down_light(self):
         def fire(owner):
-            projectiles.append(ClausSleighDrop(owner, owner.x + 50 * owner.facing,
-                                                claus_colour(owner)))
-        self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 16,
-                                 0, 0, 0, 0, 0, on_fire=fire))
+            projectiles.append(
+                ClausSleighDrop(owner, owner.x + 50 * owner.facing, claus_colour(owner))
+            )
+
+        self.start_attack(
+            Attack(self, 1, 1, (0, 0), 5, 0, 16, 0, 0, 0, 0, 0, on_fire=fire)
+        )
 
     def up_heavy(self):
         self.used_sleigh = True
@@ -6549,8 +9785,9 @@ class MrClaus(Player):
     def down_heavy(self):
         if self.present is not None and self.present in projectiles:
             return
-        self.present = ClausPresent(self, self.x + 42 * self.facing,
-                                    self.y + 20, claus_colour(self))
+        self.present = ClausPresent(
+            self, self.x + 42 * self.facing, self.y + 20, claus_colour(self)
+        )
         projectiles.append(self.present)
 
     def christmas_tree(self):
@@ -6595,7 +9832,7 @@ class MrClaus(Player):
             self.side_light()
 
 
-#All character list
+# All character list
 
 CHARACTERS = {
     "Ven": Ven,
@@ -6604,17 +9841,17 @@ CHARACTERS = {
     "Cap'n Rex": CaptnRex,
     "Bombhead": Bombhead,
     "Angellica": Angellica,
-    "The Watcher" : Watcher,
+    "The Watcher": Watcher,
     "Sion": Sion,
     "Casino": Casino,
     "Slice": Slice,
     "Godhunter": Godhunter,
-    "Mr Claus": MrClaus
+    "Mr Claus": MrClaus,
 }
 
-#==========================================================
+# ==========================================================
 # RESPAWNING + CAMERA
-#==========================================================
+# ==========================================================
 
 
 def death_effects(player):
@@ -6626,38 +9863,41 @@ def death_effects(player):
 
     # Main Purple burst.
     Particles.burst(
-        death_x, death_y,
+        death_x,
+        death_y,
         count=70,
         colour=(100, 50, 255),
         speed=(3, 12),
         life=(30, 60),
         size=(3, 7),
         gravity=0.15,
-        drag=0.98
+        drag=0.98,
     )
 
     # Bright Pink sparks.
     Particles.burst(
-        death_x, death_y,
+        death_x,
+        death_y,
         count=35,
         colour=(255, 230, 230),
         speed=(4, 10),
         life=(20, 45),
         size=(2, 5),
         gravity=0.1,
-        drag=0.98
+        drag=0.98,
     )
 
     # Smaller Purple particles.
     Particles.burst(
-        death_x, death_y,
+        death_x,
+        death_y,
         count=20,
         colour=(255, 0, 255),
         speed=(2, 7),
         life=(25, 50),
         size=(2, 4),
         gravity=0.2,
-        drag=0.97
+        drag=0.97,
     )
 
     Sound.play("Death Booble")
@@ -6676,17 +9916,16 @@ def respawn(player):
     player.health = 0
 
     if getattr(player, "stats", None) is not None:
-        player.stats.invuln = match.rules.shield_frames      # respawn shield
+        player.stats.invuln = match.rules.shield_frames  # respawn shield
         player.stats.last_attacker = None
 
-    for other in players:                   # lets characters react to a death (Bombhead's fuse refills)
+    for other in players:  # lets characters react to a death (Bombhead's fuse refills)
         if other is not player:
             other.on_enemy_death(player)
 
 
-
 class CameraFocus:
-    #Camera in the middle of all players
+    # Camera in the middle of all players
     def __init__(self):
         self.x = 0
         self.y = 0
@@ -6697,28 +9936,45 @@ class CameraFocus:
         self.x = sum(p.x for p in players) / len(players)
         self.y = sum(p.y for p in players) / len(players)
 
-#================================================================================================================================#
-#                                                           ACTUAL GAME                                                          #
-#================================================================================================================================#
-#SETUP
-MATCH_BG = Screen.background            # the colour fights are played on (the menus use their own)
 
-players = []                            # fighters still IN the match (eliminated ones are removed)
-hud = {}                                # slot -> damage counter, along the bottom of the screen
-stock_hud = {}                          # slot -> "STOCKS 3" / "SCORE 2" under the damage counter
-tags = {}                               # slot -> the little "P(whatever)" floating above each player's head
-crowns = {}                             # slot -> the crown above whoever won the last match
-all_stats = []                          # every fighter's stats, including eliminated ones
+# ================================================================================================================================#
+#                                                           ACTUAL GAME                                                          #
+# ================================================================================================================================#
+# SETUP
+MATCH_BG = (
+    Screen.background
+)  # the colour fights are played on (the menus use their own)
+
+players = []  # fighters still IN the match (eliminated ones are removed)
+hud = {}  # slot -> damage counter, along the bottom of the screen
+stock_hud = {}  # slot -> "STOCKS 3" / "SCORE 2" under the damage counter
+tags = {}  # slot -> the little "P(whatever)" floating above each player's head
+crowns = {}  # slot -> the crown above whoever won the last match
+all_stats = []  # every fighter's stats, including eliminated ones
 camera_zone = None
 focus = None
 ui = SimpleNamespace(feed=None, banner=None, clock=None)
-match = SimpleNamespace(rules=ms.Rules(), sd=False, out_counter=0, finishing=0, winners=[])
-training = SimpleNamespace(active=False, dummy=None, hud=[],
-                           behaviour=DUMMY_BEHAVIOURS[0], reset_damage=0, auto_reset=True,      # (these three are remembered between sessions)
-                           combo=0, combo_damage=0.0, last_hit=0.0, best=0, since_hit=999)
+match = SimpleNamespace(
+    rules=ms.Rules(), sd=False, out_counter=0, finishing=0, winners=[]
+)
+training = SimpleNamespace(
+    active=False,
+    dummy=None,
+    hud=[],
+    behaviour=DUMMY_BEHAVIOURS[0],
+    reset_damage=0,
+    auto_reset=True,  # (these three are remembered between sessions)
+    combo=0,
+    combo_damage=0.0,
+    last_hit=0.0,
+    best=0,
+    since_hit=999,
+)
 
-def others(player):                     # everyone a player's attacks can hit
+
+def others(player):  # everyone a player's attacks can hit
     return [p for p in players if p is not player]
+
 
 async def start_match(entries, rules, map_index=0, online=None):
     """entries comes straight from character_select(). online = None for a local match, or {'seed':..., 'names': {slot: name}}"""
@@ -6726,7 +9982,13 @@ async def start_match(entries, rules, map_index=0, online=None):
     Screen.background = MATCH_BG
     Particles.clear()
     load_level(map_index + 1, allLevels, allLegends)
-    match.rules, match.sd, match.out_counter, match.finishing, match.winners = rules, False, 0, 0, []
+    match.rules, match.sd, match.out_counter, match.finishing, match.winners = (
+        rules,
+        False,
+        0,
+        0,
+        [],
+    )
     ms.State.frame = 0
     sim_rng.seed(online["seed"] if online else None)
     names = online["names"] if online else {}
@@ -6734,35 +9996,54 @@ async def start_match(entries, rules, map_index=0, online=None):
     players, hud, stock_hud, tags, crowns, all_stats = [], {}, {}, {}, {}, []
     for entry in entries:
         slot, device = entry["slot"], entry.get("device")
-        if entry.get("dummy"):                          # training: the practice partner
+        if entry.get("dummy"):  # training: the practice partner
             player = Dummy(level, "player", 0, 0, spawnIcon=str(slot + 1), slot=slot)
             training.dummy = player
         else:
             if online:
-                controls, pad = None, None                  # buttons come from the network instead
+                controls, pad = None, None  # buttons come from the network instead
             else:
                 if device[0] == "profile":
                     controls, pad = settings.keyboard[slot], None
-                elif device[0] == "remote":                  # a phone: its buttons are read through player.remote
+                elif (
+                    device[0] == "remote"
+                ):  # a phone: its buttons are read through player.remote
                     controls, pad = None, None
                 else:
                     controls, pad = None, device[1]
             player = CHARACTERS[entry["character"]](
-                level, "player", 0, 0,
+                level,
+                "player",
+                0,
+                0,
                 spawnIcon=str(slot + 1),
                 controls=controls,
                 pad=pad,
                 pad_controls=settings.pad[slot],
-                slot=slot
+                slot=slot,
             )
         if online:
             player.net = NetInput()
-        if (not online) and (not entry.get("dummy")) and device is not None and device[0] == "remote":
+        if (
+            (not online)
+            and (not entry.get("dummy"))
+            and device is not None
+            and device[0] == "remote"
+        ):
             player.remote = device[1]
-            Remote.assign(device[1], slot, PLAYER_COLOURS[slot])      # the phone shows which player it is
-        player.facing = 1 if player.x < level.width / 2 else -1        # everyone starts looking towards the middle
+            Remote.assign(
+                device[1], slot, PLAYER_COLOURS[slot]
+            )  # the phone shows which player it is
+        player.facing = (
+            1 if player.x < level.width / 2 else -1
+        )  # everyone starts looking towards the middle
         player.health = rules.start_damage
-        player.stats = ms.PlayerStats(slot, str(entry["character"]), PLAYER_COLOURS[slot], rules.stocks if rules.is_stock else 0)
+        player.stats = ms.PlayerStats(
+            slot,
+            str(entry["character"]),
+            PLAYER_COLOURS[slot],
+            rules.stocks if rules.is_stock else 0,
+        )
         player.stats.invuln = 0
         players.append(player)
         all_stats.append(player.stats)
@@ -6773,9 +10054,23 @@ async def start_match(entries, rules, map_index=0, online=None):
         hud_x = Screen.width * (i + 1) / (len(players) + 1)
         hud[slot] = Text("", hud_x, Screen.height - 40, 44, colour, outline=3)
         stock_hud[slot] = Text("", hud_x, Screen.height - 12, 22, colour, outline=2)
-        player.make_hud(hud_x, Screen.height - 85)          # the character's own extra UI, just above the damage counter
-        tags[slot] = Text(names.get(slot, "DUMMY" if isinstance(player, Dummy) else f"P{slot + 1}"), player.x, player.y - 28, 22, colour, outline=2, fixed=False)
-        if not online and ms.records.crown_slot == slot and not isinstance(player, Dummy):    # last match's winner wears the crown
+        player.make_hud(
+            hud_x, Screen.height - 85
+        )  # the character's own extra UI, just above the damage counter
+        tags[slot] = Text(
+            names.get(slot, "DUMMY" if isinstance(player, Dummy) else f"P{slot + 1}"),
+            player.x,
+            player.y - 28,
+            22,
+            colour,
+            outline=2,
+            fixed=False,
+        )
+        if (
+            not online
+            and ms.records.crown_slot == slot
+            and not isinstance(player, Dummy)
+        ):  # last match's winner wears the crown
             crowns[slot] = ms.Crown(player.x, player.y - 56, 30, fixed=False)
 
     ui.feed, ui.banner, ui.clock = ms.KillFeed(), ms.Banner(), ms.MatchClock()
@@ -6785,15 +10080,18 @@ async def start_match(entries, rules, map_index=0, online=None):
     Stage.camera.go_to(focus.x, focus.y)
     Stage.camera.follow(focus, 100)
     Stage.camera.limit_to(camera_zone)
-    Remote.set_in_match(True)                 # phones switch from their menu buttons to the fight buttons
-    await Screen.update()                     # one frame to let the button that started the match pass, otherwise it would also pause / jump
+    Remote.set_in_match(
+        True
+    )  # phones switch from their menu buttons to the fight buttons
+    await Screen.update()  # one frame to let the button that started the match pass, otherwise it would also pause / jump
+
 
 def end_match():
     """Throws the whole fight away so the menus (and the next fight) start clean."""
     Remote.set_in_match(False)
     Remote.clear_assignments()
     global level, players, hud, stock_hud, tags, crowns, camera_zone
-    if gamble.flip is not None:         # a big flip was still on screen when the match ended
+    if gamble.flip is not None:  # a big flip was still on screen when the match ended
         gamble.flip.delete()
     for player in players:
         player.cancel_attack()
@@ -6803,7 +10101,12 @@ def end_match():
     for proj in projectiles[:]:
         proj.hitbox.delete()
     projectiles.clear()
-    for sprite in list(hud.values()) + list(stock_hud.values()) + list(tags.values()) + list(crowns.values()):
+    for sprite in (
+        list(hud.values())
+        + list(stock_hud.values())
+        + list(tags.values())
+        + list(crowns.values())
+    ):
         sprite.delete()
     for helper in (ui.feed, ui.banner, ui.clock):
         if helper is not None:
@@ -6816,20 +10119,24 @@ def end_match():
     Stage.camera.reset()
     camera_zone.delete()
     level.delete()
-    del level                           # so load_level knows there is no old level to delete next time
+    del level  # so load_level knows there is no old level to delete next time
     Particles.clear()
     Screen.fps = 60
+
 
 def pause_requested():
     if Keyboard.pressed("escape") or Remote.pause_pressed():
         return True
     return any(p.pad is not None and Gamepad.pressed(p.pad, "start") for p in players)
 
-#---------------- lives / knockouts ----------------
+
+# ---------------- lives / knockouts ----------------
+
 
 def stock_rules():
     """Stocks matter in Stock mode, and in Sudden Death (which is always one life each)."""
     return match.rules.is_stock or match.sd
+
 
 def eliminate(player):
     """Out of lives: the fighter leaves the match (their stats stay for the results screen)."""
@@ -6851,6 +10158,7 @@ def eliminate(player):
     if slot in crowns:
         crowns[slot].hide()
 
+
 def begin_sudden_death(contenders):
     match.sd = True
     for p in contenders:
@@ -6860,8 +10168,9 @@ def begin_sudden_death(contenders):
     ui.banner.show("SUDDEN DEATH!", 150, (255, 70, 70))
     ui.feed.add("SUDDEN DEATH - one life each, 300% damage", (255, 90, 90))
 
+
 def finish_match(winner_slots):
-    match.finishing = 100               # a short slow motion "GAME!" before the results
+    match.finishing = 100  # a short slow motion "GAME!" before the results
     match.winners = winner_slots
     Screen.fps = 30
     if len(winner_slots) == 1:
@@ -6869,8 +10178,9 @@ def finish_match(winner_slots):
     else:
         ui.banner.show("DRAW!", 100, "white")
 
+
 def process_kos(ko_list):
-    if training.active:                                 # training: no stocks, no stats, no results. Just come back.
+    if training.active:  # training: no stocks, no stats, no results. Just come back.
         for p in ko_list:
             respawn(p)
             p.health = training.reset_damage if p is training.dummy else 0
@@ -6879,13 +10189,17 @@ def process_kos(ko_list):
     for p in ko_list:
         # Save the credited attacker before credit_ko clears last_attacker.
         killer_stats = p.stats.last_attacker
-        recent_kill = (killer_stats is not None
-                       and killer_stats is not p.stats
-                       and ms.State.frame - p.stats.last_attacker_frame <= ms.CREDIT_FRAMES)
+        recent_kill = (
+            killer_stats is not None
+            and killer_stats is not p.stats
+            and ms.State.frame - p.stats.last_attacker_frame <= ms.CREDIT_FRAMES
+        )
         for message, colour in ms.credit_ko(p.stats, stock_rules(), all_stats):
             ui.feed.add(message, colour)
         if recent_kill:
-            killer = next((fighter for fighter in players if fighter.stats is killer_stats), None)
+            killer = next(
+                (fighter for fighter in players if fighter.stats is killer_stats), None
+            )
             if isinstance(killer, Slice):
                 killer.slice_charge = killer.CHARGE_MAX
         if stock_rules() and p.stats.stocks <= 0:
@@ -6895,7 +10209,7 @@ def process_kos(ko_list):
     if not doomed:
         return
     survivors = [p for p in players if p not in doomed]
-    if not survivors:                                   # everybody went out on the same frame
+    if not survivors:  # everybody went out on the same frame
         if match.rules.sudden_death:
             begin_sudden_death(doomed)
         else:
@@ -6908,6 +10222,7 @@ def process_kos(ko_list):
     match.out_counter += 1
     if len(players) == 1:
         finish_match([players[0].stats.slot])
+
 
 def check_time_up(frame):
     limit = match.rules.time_limit_frames
@@ -6924,43 +10239,60 @@ def check_time_up(frame):
     else:
         finish_match([p.stats.slot for p in front])
 
+
 def build_result(frame):
     for p in players:
         p.stats.final_health = p.health
     ordered = ms.rank(all_stats, match.winners, match.rules.is_stock or match.sd)
     return ms.MatchResult(ordered, match.winners, match.rules, frame, match.sd)
 
-#---------------- the match ----------------
+
+# ---------------- the match ----------------
+
 
 def step_game(frame, fighting):
     """One frame of the actual fight."""
-    if gamble.flip is not None:         # Casino's big flip: the whole match is paused while it plays out
+    if (
+        gamble.flip is not None
+    ):  # Casino's big flip: the whole match is paused while it plays out
         gamble.flip.update()
     else:
         for p in players:
             before = (p.x, p.y)
             p.handle_movement(level)
-            portal_transit(p, before[0], before[1], lambda x, y, p=p: player_fits(p, x, y))
+            portal_transit(
+                p, before[0], before[1], lambda x, y, p=p: player_fits(p, x, y)
+            )
 
-        for p in players:                   # everyone decides their attack first
+        for p in players:  # everyone decides their attack first
             p.attackChecks(others(p))
-        for p in players:                   # then every move advances, so its fair (looking at you tristan)
+        for (
+            p
+        ) in players:  # then every move advances, so its fair (looking at you tristan)
             p.update_attack(others(p))
 
-        for proj in projectiles[:]:         # copy, since update() removes finished projectiles
+        for proj in projectiles[:]:  # copy, since update() removes finished projectiles
             proj.update([p for p in players if p is not proj.owner], level)
 
-    ko_list = [p for p in players if p.should_die() or p.force_ko or level.touching(p, "Z") or level.touching(p, "Q")]  #TODO: Death Code #ALSO "Q" is used so that the Capt'n barrel isnt killed by the top blastzone
-    if match.finishing:                 # the match is already decided: just put people back, no stats
+    ko_list = [
+        p
+        for p in players
+        if p.should_die()
+        or p.force_ko
+        or level.touching(p, "Z")
+        or level.touching(p, "Q")
+    ]  # TODO: Death Code #ALSO "Q" is used so that the Capt'n barrel isnt killed by the top blastzone
+    if match.finishing:  # the match is already decided: just put people back, no stats
         for p in ko_list:
             respawn(p)
     elif ko_list:
         process_kos(ko_list)
 
+
 def update_ui(frame):
     for p in players:
         s = p.stats
-        if s.invuln > 0:                # respawn shield: blink, count down
+        if s.invuln > 0:  # respawn shield: blink, count down
             s.invuln -= 1
             p.visible = s.invuln == 0 or (s.invuln // 4) % 2 == 0
         else:
@@ -6968,7 +10300,9 @@ def update_ui(frame):
         hud[p.slot].text = f"P{p.slot + 1}  {int(p.health)}%"
         if stock_rules():
             stock_hud[p.slot].text = f"STOCKS  {s.stocks}"
-            stock_hud[p.slot].colour = (255, 70, 70) if s.stocks == 1 else PLAYER_COLOURS[p.slot]
+            stock_hud[p.slot].colour = (
+                (255, 70, 70) if s.stocks == 1 else PLAYER_COLOURS[p.slot]
+            )
         else:
             stock_hud[p.slot].text = f"SCORE  {s.score}"
         p.update_hud()
@@ -6981,18 +10315,19 @@ def update_ui(frame):
     if players:
         focus.track(players)
 
+
 async def run_match():
     """Plays one match. Returns a MatchResult, or None if the players quit from the pause menu (or closed the window)."""
     frame = 0
     ms.State.frame = 0
     update_ui(0)
-    await ms.countdown(lambda: update_ui(0))          # 3 - 2 - 1 - FIGHT!
+    await ms.countdown(lambda: update_ui(0))  # 3 - 2 - 1 - FIGHT!
     try:
         while Screen.running:
             if pause_requested():
                 if await pause_menu() == "quit":
                     return None
-                await Screen.update()         # same again: the button that closed the pause menu mustn't also jump or attack
+                await Screen.update()  # same again: the button that closed the pause menu mustn't also jump or attack
 
             step_game(frame, not match.finishing)
             frame += 1
@@ -7013,26 +10348,29 @@ async def run_match():
             p.visible = True
 
 
-#==========================================================
+# ==========================================================
 # ONLINE PLAY
 #   Lockstep: every computer runs this whole simulation, and only the BUTTONS cross the internet (see Network.py).
 #   For that to work the simulation must do exactly the same thing everywhere, so:
 #     - anything random that affects the fight uses sim_rng (seeded the same for everyone), never random_float()
 #     - every player reads buttons through player.net (a NetInput) instead of the keyboard
 #   A fingerprint of the fight is compared every half second; if two computers ever disagree, the match is stopped.
-#==========================================================
+# ==========================================================
+
 
 class NetInput:
     """One player's buttons for the current frame, as bit masks (bit i = ACTIONS[i])."""
+
     def __init__(self):
-        self.h = 0              # held
-        self.p = 0              # pressed this frame
+        self.h = 0  # held
+        self.p = 0  # pressed this frame
 
     def held(self, action):
         return bool(self.h >> ACTIONS.index(action) & 1)
 
     def pressed(self, action):
         return bool(self.p >> ACTIONS.index(action) & 1)
+
 
 # Keyboard events can arrive while wait_for_bundle() is waiting for the other players.
 # Screen._read_events() normally stores KEYDOWN events for one frame, but the next
@@ -7062,7 +10400,9 @@ def _read_online_wait_events():
                     if not key:
                         continue
                     try:
-                        key_code = pygame.key.key_code(key.lower().replace(" arrow", ""))
+                        key_code = pygame.key.key_code(
+                            key.lower().replace(" arrow", "")
+                        )
                     except ValueError:
                         continue
                     if event.key == key_code:
@@ -7084,17 +10424,26 @@ def sample_local_input():
     for bit, action in enumerate(ACTIONS):
         key = keys.get(action)
         if key:
-            if Keyboard.held(key): held |= 1 << bit
-            if Keyboard.pressed(key): pressed |= 1 << bit
+            if Keyboard.held(key):
+                held |= 1 << bit
+            if Keyboard.pressed(key):
+                pressed |= 1 << bit
         button = layout.get(action)
         if pad is not None and button is not None:
-            if Gamepad.held(pad, button): held |= 1 << bit
-            if Gamepad.pressed(pad, button): pressed |= 1 << bit
+            if Gamepad.held(pad, button):
+                held |= 1 << bit
+            if Gamepad.pressed(pad, button):
+                pressed |= 1 << bit
     return held, pressed
 
+
 def state_hash():
-    rows = [(p.slot, round(p.x, 2), round(p.y, 2), round(p.health, 2), p.stats.stocks) for p in players]
+    rows = [
+        (p.slot, round(p.x, 2), round(p.y, 2), round(p.health, 2), p.stats.stocks)
+        for p in players
+    ]
     return zlib.crc32(repr(rows).encode())
+
 
 def forfeit(slot, name):
     """Somebody left the match: they are out, and if only one fighter is left that fighter wins."""
@@ -7107,6 +10456,7 @@ def forfeit(slot, name):
     match.out_counter += 1
     if len(players) == 1:
         finish_match([players[0].stats.slot])
+
 
 def wait_for_bundle(client, frame, waiting):
     """Blocks until everybody's buttons for this frame have arrived. Returns None if the connection died / timed out."""
@@ -7121,13 +10471,14 @@ def wait_for_bundle(client, frame, waiting):
         waited = time.time() - started
         if waited > Network.WAIT_TIMEOUT:
             return None
-        _read_online_wait_events()               # keep the window alive and preserve key presses for the next input frame
+        _read_online_wait_events()  # keep the window alive and preserve key presses for the next input frame
         if waited > 0.3:
             waiting.show()
             Screen._show_frame(False)
         else:
             time.sleep(0.001)
     return None
+
 
 async def run_online_match(client, delay, names):
     """Plays one online match. Returns (outcome, MatchResult or None). Outcome: done / left / lost / desync / quit."""
@@ -7138,11 +10489,15 @@ async def run_online_match(client, delay, names):
     frame = 0
     ms.State.frame = 0
     client.clear_match_state()
-    for f in range(delay):                      # nobody can have pressed anything yet: the first frames are neutral
+    for f in range(
+        delay
+    ):  # nobody can have pressed anything yet: the first frames are neutral
         client.send_input(f, 0, 0)
     update_ui(0)
     await ms.countdown(lambda: update_ui(0))
-    waiting = Text("Waiting for other players...", Screen.width / 2, 110, 34, "white", outline=3)
+    waiting = Text(
+        "Waiting for other players...", Screen.width / 2, 110, 34, "white", outline=3
+    )
     waiting.hide()
     leave_armed = 0
     try:
@@ -7152,12 +10507,16 @@ async def run_online_match(client, delay, names):
 
             escape_pressed = Keyboard.pressed("escape") or _online_pending_escape
             _online_pending_escape = False
-            if escape_pressed or Gamepad.pressed(0, "start"):                  # no pausing online, so Esc twice leaves instead
+            if escape_pressed or Gamepad.pressed(
+                0, "start"
+            ):  # no pausing online, so Esc twice leaves instead
                 if leave_armed:
                     client.send({"t": "leave_match"})
                     return "left", None
                 leave_armed = 240
-                ui.banner.show("Press ESC again to leave the match", 150, (255, 120, 120))
+                ui.banner.show(
+                    "Press ESC again to leave the match", 150, (255, 120, 120)
+                )
             if leave_armed:
                 leave_armed -= 1
 
@@ -7165,7 +10524,9 @@ async def run_online_match(client, delay, names):
             if bundle is None:
                 if client.desync_frame is not None:
                     return "desync", None
-                return ("lost" if not client.connected or Screen.running else "quit"), None
+                return (
+                    "lost" if not client.connected or Screen.running else "quit"
+                ), None
             for p in players:
                 row = bundle["i"].get(str(p.slot), (0, 0))
                 p.net.h, p.net.p = row[0], row[1]
@@ -7193,41 +10554,69 @@ async def run_online_match(client, delay, names):
         for p in players:
             p.visible = True
 
+
 async def play_online_match(client, payload):
     """Called by the online lobby when the host starts a match. Returns True if this player wants a rematch."""
     online_rules = ms.Rules()
     online_rules.load(payload["rules"])
-    entries = [{"slot": e["slot"], "character": e["character"]} for e in payload["entries"]]
+    entries = [
+        {"slot": e["slot"], "character": e["character"]} for e in payload["entries"]
+    ]
     names = {e["slot"]: e["name"] for e in payload["entries"]}
     map_index = payload["map"] if 0 <= payload["map"] < len(MAPS) else 0
-    await start_match(entries, online_rules, map_index, online={"seed": payload["seed"], "names": names})
+    await start_match(
+        entries,
+        online_rules,
+        map_index,
+        online={"seed": payload["seed"], "names": names},
+    )
     outcome, result = await run_online_match(client, payload["delay"], names)
     end_match()
     Screen.background = MENU_BG
     if outcome == "done":
         client.send({"t": "match_done"})
         result.map_name = MAPS[map_index]["name"]
-        return await ms.results_screen(result, PLAYER_COLOURS) == "rematch"      # (no lifetime wins / crown online: seats aren't people)
+        return (
+            await ms.results_screen(result, PLAYER_COLOURS) == "rematch"
+        )  # (no lifetime wins / crown online: seats aren't people)
     if outcome in ("desync", "lost"):
         client.send({"t": "leave_match"})
-        why = ("The two games stopped agreeing with each other. Make sure everyone has the same files (and OS)."
-               if outcome == "desync" else "The connection to the server was lost.")
-        await Menu("Match ended", [Item("OK", result="ok")], subtitle=why, spacing=68, width=420, back_result="ok").run()
+        why = (
+            "The two games stopped agreeing with each other. Make sure everyone has the same files (and OS)."
+            if outcome == "desync"
+            else "The connection to the server was lost."
+        )
+        await Menu(
+            "Match ended",
+            [Item("OK", result="ok")],
+            subtitle=why,
+            spacing=68,
+            width=420,
+            back_result="ok",
+        ).run()
     return False
 
-#==========================================================
+
+# ==========================================================
 # TRAINING MODE
 #   Same fight code as a normal match (start_match / step_game), but: nobody loses stocks, there is no clock or results
 #   screen, nothing is saved, and a Dummy stands in for the opponent. The combo counter hooks in through training_on_hit().
-#==========================================================
+# ==========================================================
 
-TRAINING_COMBO_GAP = 60         # frames between hits before it counts as a NEW combo
-TRAINING_AUTO_RESET = 120       # frames without being hit before the dummy's damage goes back to the preset
+TRAINING_COMBO_GAP = 60  # frames between hits before it counts as a NEW combo
+TRAINING_AUTO_RESET = (
+    120  # frames without being hit before the dummy's damage goes back to the preset
+)
 TRAINING_DAMAGES = [0, 25, 50, 100, 150, 200, 300]
+
 
 def training_on_hit(attacker, target, dealt):
     """Called from Hitbox.hit every time damage lands."""
-    if not training.active or target is not training.dummy or attacker is training.dummy:
+    if (
+        not training.active
+        or target is not training.dummy
+        or attacker is training.dummy
+    ):
         return
     if training.since_hit > TRAINING_COMBO_GAP:
         training.combo, training.combo_damage = 0, 0.0
@@ -7236,6 +10625,7 @@ def training_on_hit(attacker, target, dealt):
     training.last_hit = dealt
     training.since_hit = 0
     training.best = max(training.best, training.combo)
+
 
 def training_reset():
     """Everyone back to their spawn point, projectiles gone, dummy back to its preset damage."""
@@ -7251,15 +10641,30 @@ def training_reset():
     Particles.clear()
     training.combo, training.combo_damage, training.since_hit = 0, 0.0, 999
 
+
 def training_reset_requested():
-    return Keyboard.pressed("r") or any(p.pad is not None and Gamepad.pressed(p.pad, "back") for p in players)
+    return Keyboard.pressed("r") or any(
+        p.pad is not None and Gamepad.pressed(p.pad, "back") for p in players
+    )
+
 
 async def training_pause_menu():
     """Returns resume / reset / select / map / quit."""
-    dim = Box(Screen.width, Screen.height, "black", Screen.width / 2, Screen.height / 2, alpha=170)
+    dim = Box(
+        Screen.width,
+        Screen.height,
+        "black",
+        Screen.width / 2,
+        Screen.height / 2,
+        alpha=170,
+    )
 
     def cycle(options, current, step):
-        return options[(options.index(current) + step) % len(options)] if current in options else options[0]
+        return (
+            options[(options.index(current) + step) % len(options)]
+            if current in options
+            else options[0]
+        )
 
     def set_behaviour(step):
         training.behaviour = cycle(DUMMY_BEHAVIOURS, training.behaviour, step)
@@ -7274,30 +10679,79 @@ async def training_pause_menu():
 
     items = [Item("Resume", result="resume"), Item("Reset Positions", result="reset")]
     if training.dummy is not None:
-        for label, value, change in (("Dummy Behaviour", lambda: training.behaviour, set_behaviour),
-                                     ("Dummy Damage", lambda: f"{training.reset_damage}%", set_damage),
-                                     ("Auto-Reset Damage", lambda: "On" if training.auto_reset else "Off", toggle_auto)):
-            items.append(Item(label, value=value, on_left=lambda c=change: c(-1), on_right=lambda c=change: c(1)))
-    items += [Item("Change Fighter", result="select"), Item("Change Map", result="map"), Item("Quit to Menu", result="quit")]
-    result = await Menu("Training", items, hint="Left / Right: change     Esc to resume", spacing=56, width=620, back_result="resume").run()
+        for label, value, change in (
+            ("Dummy Behaviour", lambda: training.behaviour, set_behaviour),
+            ("Dummy Damage", lambda: f"{training.reset_damage}%", set_damage),
+            (
+                "Auto-Reset Damage",
+                lambda: "On" if training.auto_reset else "Off",
+                toggle_auto,
+            ),
+        ):
+            items.append(
+                Item(
+                    label,
+                    value=value,
+                    on_left=lambda c=change: c(-1),
+                    on_right=lambda c=change: c(1),
+                )
+            )
+    items += [
+        Item("Change Fighter", result="select"),
+        Item("Change Map", result="map"),
+        Item("Quit to Menu", result="quit"),
+    ]
+    result = await Menu(
+        "Training",
+        items,
+        hint="Left / Right: change     Esc to resume",
+        spacing=56,
+        width=620,
+        back_result="resume",
+    ).run()
     dim.delete()
     return result or "quit"
 
+
 async def start_training(entries, map_index):
     rules = ms.Rules()
-    rules.mode, rules.stocks, rules.minutes, rules.shield, rules.sudden_death = "Stock", 10, 0, 0, False
+    rules.mode, rules.stocks, rules.minutes, rules.shield, rules.sudden_death = (
+        "Stock",
+        10,
+        0,
+        0,
+        False,
+    )
     entries = list(entries)
-    free = next((s for s in range(MAX_PLAYERS) if s not in {e["slot"] for e in entries}), None)
+    free = next(
+        (s for s in range(MAX_PLAYERS) if s not in {e["slot"] for e in entries}), None
+    )
     training.active, training.dummy = True, None
-    training.combo, training.combo_damage, training.last_hit, training.best, training.since_hit = 0, 0.0, 0.0, 0, 999
-    if free is not None:                                            # (with four humans there's no seat left for the dummy)
+    (
+        training.combo,
+        training.combo_damage,
+        training.last_hit,
+        training.best,
+        training.since_hit,
+    ) = 0, 0.0, 0.0, 0, 999
+    if free is not None:  # (with four humans there's no seat left for the dummy)
         entries.append({"slot": free, "character": "Dummy", "dummy": True})
     await start_match(entries, rules, map_index)
     training.hud = [Text("", 0, 0, 28, "white", outline=3) for _ in range(4)]
-    training.hud.append(Text("R / Back: reset     Esc / Start: training menu", Screen.width / 2, 66, 20, (140, 140, 170), outline=1))
+    training.hud.append(
+        Text(
+            "R / Back: reset     Esc / Start: training menu",
+            Screen.width / 2,
+            66,
+            20,
+            (140, 140, 170),
+            outline=1,
+        )
+    )
     if training.dummy is not None:
         training.dummy.behaviour = training.behaviour
         training.dummy.health = training.reset_damage
+
 
 def training_update_ui(frame):
     update_ui(frame)
@@ -7308,12 +10762,17 @@ def training_update_ui(frame):
         hud[d.slot].text = f"DUMMY  {int(d.health)}%"
     ui.clock.text.text = "TRAINING"
     combo_on = training.since_hit <= TRAINING_COMBO_GAP and training.combo > 1
-    lines = (f"HITS  {training.combo}", f"COMBO DAMAGE  {int(training.combo_damage)}",
-             f"LAST HIT  {int(training.last_hit)}", f"BEST COMBO  {training.best} HITS")
+    lines = (
+        f"HITS  {training.combo}",
+        f"COMBO DAMAGE  {int(training.combo_damage)}",
+        f"LAST HIT  {int(training.last_hit)}",
+        f"BEST COMBO  {training.best} HITS",
+    )
     for i, (t, line) in enumerate(zip(training.hud, lines)):
         t.text = line
         t.colour = ms.GOLD if combo_on and i < 2 else "white"
         t.x, t.y = 18 + t.width / 2, 30 + i * 32
+
 
 async def run_training():
     """Plays until the player picks something that leaves training. Returns 'select', 'map' or 'quit'."""
@@ -7328,7 +10787,9 @@ async def run_training():
                     return choice
                 if choice == "reset":
                     training_reset()
-                await Screen.update()         # the button that closed the menu mustn't also jump or attack
+                await (
+                    Screen.update()
+                )  # the button that closed the menu mustn't also jump or attack
             if training_reset_requested():
                 training_reset()
             if training.dummy is not None:
@@ -7337,7 +10798,11 @@ async def run_training():
             frame += 1
             ms.State.frame = frame
             training.since_hit += 1
-            if training.auto_reset and training.since_hit == TRAINING_AUTO_RESET and training.dummy is not None:
+            if (
+                training.auto_reset
+                and training.since_hit == TRAINING_AUTO_RESET
+                and training.dummy is not None
+            ):
                 training.dummy.health = training.reset_damage
             training_update_ui(frame)
             await Screen.update()
@@ -7347,15 +10812,18 @@ async def run_training():
         for p in players:
             p.visible = True
 
+
 async def training_mode():
     """Fighter -> map -> practice. Returns to the main menu when the player quits."""
-    pick = lambda: character_select(settings, CHARACTERS, min_players=1, title="Training - Choose Your Fighter")
+    pick = lambda: character_select(
+        settings, CHARACTERS, min_players=1, title="Training - Choose Your Fighter"
+    )
     entries = await pick()
     step = "map"
     while entries and Screen.running:
         if step == "map":
             picked = await ms.map_select(MAPS, ms.records.map_choice)
-            if picked is None:                                      # backed out: pick fighters again
+            if picked is None:  # backed out: pick fighters again
                 entries = await pick()
                 continue
             ms.records.set_map_choice(picked[0])
@@ -7371,15 +10839,18 @@ async def training_mode():
         else:
             break
 
-#GAMELOOP
+
+# GAMELOOP
 async def main():
-    global rules                           # (a few helpers read the match rules as a global)
+    global rules  # (a few helpers read the match rules as a global)
     Screen.background = MENU_BG
     rules = ms.load_rules()
     while Screen.running:
         choice = await main_menu(settings)
         if choice == "online":
-            await online_menu(settings, CHARACTERS, MAPS, rules, ONLINE_BUILD, play_online_match)
+            await online_menu(
+                settings, CHARACTERS, MAPS, rules, ONLINE_BUILD, play_online_match
+            )
             Screen.background = MENU_BG
             continue
         if choice == "training":
@@ -7389,29 +10860,33 @@ async def main():
         if choice != "play":
             break
         entries = await character_select(settings, CHARACTERS)
-        step = "map"                                                    # which screen comes next: "map" -> "rules" -> fight
+        step = "map"  # which screen comes next: "map" -> "rules" -> fight
         while entries and Screen.running:
             if step == "map":
                 picked = await ms.map_select(MAPS, ms.records.map_choice)
-                if picked is None:                                      # backed out: pick fighters again
+                if picked is None:  # backed out: pick fighters again
                     entries = await character_select(settings, CHARACTERS)
                     continue
                 ms.records.set_map_choice(picked[0])
                 map_index = picked[1]
                 step = "rules"
-            if not await ms.rules_menu(rules, entries, PLAYER_COLOURS, MAPS[map_index]["name"]):
-                step = "map"                                            # backed out of the rules: pick the map again
+            if not await ms.rules_menu(
+                rules, entries, PLAYER_COLOURS, MAPS[map_index]["name"]
+            ):
+                step = "map"  # backed out of the rules: pick the map again
                 continue
-            while Screen.running:                                       # one pass = one match (so "Rematch" is just another pass)
+            while (
+                Screen.running
+            ):  # one pass = one match (so "Rematch" is just another pass)
                 await start_match(entries, rules, map_index)
                 result = await run_match()
                 end_match()
                 Screen.background = MENU_BG
-                if result is None:                                      # quit from the pause menu
+                if result is None:  # quit from the pause menu
                     entries = None
                     break
                 result.map_name = MAPS[map_index]["name"]
-                ms.records.award(result)                                # wins + the crown
+                ms.records.award(result)  # wins + the crown
                 action = await ms.results_screen(result, PLAYER_COLOURS)
                 if action == "rematch":
                     continue
@@ -7422,7 +10897,7 @@ async def main():
                     entries = None
                 elif action == "map":
                     step = "map"
-                break                                                   # "rules" falls out to the rules menu again
+                break  # "rules" falls out to the rules menu again
 
 
 if __name__ == "__main__":

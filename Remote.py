@@ -16,22 +16,46 @@ WebSocket, so a phone can be used as a handheld screen + controller. (The phone 
 No extra libraries: the HTTP and WebSocket parts are done by hand with asyncio (they are small). Nothing leaves your own network.
 A short random key is part of the address, so someone else on the same Wi-Fi can't just wander in.
 """
-import asyncio, base64, hashlib, io, json, random, socket, string, struct, time
+
+import asyncio
+import base64
+import hashlib
+import io
+import json
+import random
+import socket
+import string
+import struct
+import time
 
 import pygame
-from GameSnake import Screen
+
 from ControllerPage import PAGE
+from GameSnake import Screen
 
 # The order of the buttons in the number the phone sends (bit 0 first). Must match BITS in ControllerPage.py.
-BITS = ("left", "right", "up", "down", "jump", "dash", "parry", "heavy", "light", "confirm", "back", "pause")
+BITS = (
+    "left",
+    "right",
+    "up",
+    "down",
+    "jump",
+    "dash",
+    "parry",
+    "heavy",
+    "light",
+    "confirm",
+    "back",
+    "pause",
+)
 
-VIDEO_SIZE = (768, 432)       # the picture sent to phones (the game is 1280 x 720)
-VIDEO_FPS = 20                # at most this many pictures a second per phone
-VIDEO_BACKLOG = 120_000       # a phone with more than this many bytes still waiting to be sent is skipped, so a slow Wi-Fi never lags the game
+VIDEO_SIZE = (768, 432)  # the picture sent to phones (the game is 1280 x 720)
+VIDEO_FPS = 20  # at most this many pictures a second per phone
+VIDEO_BACKLOG = 120_000  # a phone with more than this many bytes still waiting to be sent is skipped, so a slow Wi-Fi never lags the game
 DEFAULT_PORT = 8765
 MAX_CLIENTS = 8
-TIMEOUT = 4.0                 # seconds of silence before a phone counts as gone (phones talk at least once a second)
-_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"        # fixed by the WebSocket standard
+TIMEOUT = 4.0  # seconds of silence before a phone counts as gone (phones talk at least once a second)
+_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"  # fixed by the WebSocket standard
 
 
 def local_ip():
@@ -59,16 +83,20 @@ class Client:
         self.id = cid
         self.writer = writer
         self.name = f"Phone {cid + 1}"
-        self.down = set()               # buttons held right now (as last reported)
-        self._press_events = set()      # buttons pressed since the last frame (so even a very quick tap is seen)
-        self.frame_held = set()         # what the game sees this frame
+        self.down = set()  # buttons held right now (as last reported)
+        self._press_events = (
+            set()
+        )  # buttons pressed since the last frame (so even a very quick tap is seen)
+        self.frame_held = set()  # what the game sees this frame
         self.pressed = set()
         self.last_seen = time.monotonic()
-        self.slot = None                # which player this phone is in a fight (set by start_match)
+        self.slot = None  # which player this phone is in a fight (set by start_match)
         self.colour = None
-        self._sent = None               # the last "state" message we sent it
+        self._sent = None  # the last "state" message we sent it
         self.open = True
-        self.wants_video = True         # the phone shows the game screen (its SCREEN button turns this off)
+        self.wants_video = (
+            True  # the phone shows the game screen (its SCREEN button turns this off)
+        )
 
 
 class _Remote:
@@ -79,22 +107,29 @@ class _Remote:
         self.running = False
         self._server = None
         self._next_id = 0
-        self.in_match = False           # set by the match code: phones show the fight buttons instead of the menu buttons
-        self._menus_open = 0            # >0 while any menu is on screen (the pause menu opens during a fight)
+        self.in_match = False  # set by the match code: phones show the fight buttons instead of the menu buttons
+        self._menus_open = (
+            0  # >0 while any menu is on screen (the pause menu opens during a fight)
+        )
         self._last_picture = 0.0
         Screen.frame_hooks.append(self._new_frame)
         Screen.overlays.append(self._send_picture)
 
-    #---------------- starting and stopping ----------------
+    # ---------------- starting and stopping ----------------
 
     async def start(self, port=DEFAULT_PORT):
         """Starts listening (if it isn't already). Returns the address to type on the phone. Raises OSError if no port is free."""
         if not self.running:
-            self.key = "".join(random.SystemRandom().choice(string.ascii_lowercase + string.digits) for _ in range(6))
+            self.key = "".join(
+                random.SystemRandom().choice(string.ascii_lowercase + string.digits)
+                for _ in range(6)
+            )
             last_error = None
-            for p in range(port, port + 20):                         # if 8765 is busy, try the next ones
+            for p in range(port, port + 20):  # if 8765 is busy, try the next ones
                 try:
-                    self._server = await asyncio.start_server(self._handle, "0.0.0.0", p)
+                    self._server = await asyncio.start_server(
+                        self._handle, "0.0.0.0", p
+                    )
                     self.port, self.running = p, True
                     break
                 except OSError as e:
@@ -113,9 +148,11 @@ class _Remote:
 
     @property
     def url(self):
-        return f"http://{local_ip()}:{self.port}/?k={self.key}" if self.running else None
+        return (
+            f"http://{local_ip()}:{self.port}/?k={self.key}" if self.running else None
+        )
 
-    #---------------- fight buttons or menu buttons? ----------------
+    # ---------------- fight buttons or menu buttons? ----------------
 
     @property
     def mode(self):
@@ -130,7 +167,7 @@ class _Remote:
     def menu_closed(self):
         self._menus_open = max(0, self._menus_open - 1)
 
-    #---------------- what the game asks ----------------
+    # ---------------- what the game asks ----------------
 
     def held(self, cid, action):
         c = self.clients.get(cid)
@@ -141,7 +178,9 @@ class _Remote:
         return c is not None and action in c.pressed
 
     def pause_pressed(self):
-        return any("pause" in c.pressed for c in self.clients.values() if c.slot is not None)
+        return any(
+            "pause" in c.pressed for c in self.clients.values() if c.slot is not None
+        )
 
     def label(self, cid):
         c = self.clients.get(cid)
@@ -157,7 +196,7 @@ class _Remote:
         for c in self.clients.values():
             c.slot = c.colour = None
 
-    #---------------- once per frame ----------------
+    # ---------------- once per frame ----------------
 
     def _new_frame(self):
         if not self.clients:
@@ -172,9 +211,18 @@ class _Remote:
             c._press_events = set()
             c.frame_held = c.down | c.pressed
             state = (mode, c.slot, c.colour, c.name)
-            if state != c._sent:                                      # only tell the phone when something changed
+            if state != c._sent:  # only tell the phone when something changed
                 c._sent = state
-                self._send(c, {"t": "state", "mode": mode, "slot": c.slot, "colour": c.colour, "name": c.name})
+                self._send(
+                    c,
+                    {
+                        "t": "state",
+                        "mode": mode,
+                        "slot": c.slot,
+                        "colour": c.colour,
+                        "name": c.name,
+                    },
+                )
 
     def _send_picture(self, surface):
         """Called with every finished picture. Sends it (as a small JPEG) to the phones that are watching, at most VIDEO_FPS a second."""
@@ -186,7 +234,12 @@ class _Remote:
         viewers = []
         for c in self.clients.values():
             transport = c.writer.transport
-            if c.wants_video and c.open and transport is not None and transport.get_write_buffer_size() < VIDEO_BACKLOG:
+            if (
+                c.wants_video
+                and c.open
+                and transport is not None
+                and transport.get_write_buffer_size() < VIDEO_BACKLOG
+            ):
                 viewers.append(c)
         if not viewers:
             return
@@ -195,11 +248,11 @@ class _Remote:
             small = pygame.transform.smoothscale(surface, VIDEO_SIZE)
             buffer = io.BytesIO()
             pygame.image.save(small, buffer, "picture.jpg")
-        except Exception:                                              # no JPEG support in this pygame: just don't stream
+        except Exception:  # no JPEG support in this pygame: just don't stream
             return
         data = buffer.getvalue()
         for c in viewers:
-            self._frame(c, 0x2, data)                                  # a binary WebSocket message
+            self._frame(c, 0x2, data)  # a binary WebSocket message
 
     def _drop(self, c):
         c.open = False
@@ -209,14 +262,16 @@ class _Remote:
         except Exception:
             pass
 
-    #---------------- web server ----------------
+    # ---------------- web server ----------------
 
     async def _handle(self, reader, writer):
         client = None
         try:
             sock = writer.get_extra_info("socket")
             if sock is not None:
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)          # send each little message straight away
+                sock.setsockopt(
+                    socket.IPPROTO_TCP, socket.TCP_NODELAY, 1
+                )  # send each little message straight away
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
             lines = head.decode("latin-1").split("\r\n")
             method, target, _ = lines[0].split(" ", 2)
@@ -229,13 +284,27 @@ class _Remote:
             params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
 
             if headers.get("upgrade", "").lower() == "websocket" and path == "/ws":
-                if params.get("k") != self.key or len(self.clients) >= MAX_CLIENTS or "sec-websocket-key" not in headers:
-                    writer.write(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+                if (
+                    params.get("k") != self.key
+                    or len(self.clients) >= MAX_CLIENTS
+                    or "sec-websocket-key" not in headers
+                ):
+                    writer.write(
+                        b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                    )
                     await writer.drain()
                     return
-                accept = base64.b64encode(hashlib.sha1((headers["sec-websocket-key"] + _GUID).encode()).digest()).decode()
-                writer.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                              f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
+                accept = base64.b64encode(
+                    hashlib.sha1(
+                        (headers["sec-websocket-key"] + _GUID).encode()
+                    ).digest()
+                ).decode()
+                writer.write(
+                    (
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+                    ).encode()
+                )
                 await writer.drain()
                 client = Client(self._next_id, writer)
                 self._next_id += 1
@@ -243,13 +312,27 @@ class _Remote:
                 await self._read_frames(client, reader)
             elif method == "GET" and path in ("/", "/index.html"):
                 body = PAGE.encode("utf-8")
-                writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n"
-                             b"Connection: close\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+                writer.write(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n"
+                    b"Connection: close\r\nContent-Length: "
+                    + str(len(body)).encode()
+                    + b"\r\n\r\n"
+                    + body
+                )
                 await writer.drain()
             else:
-                writer.write(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+                writer.write(
+                    b"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                )
                 await writer.drain()
-        except (asyncio.IncompleteReadError, asyncio.TimeoutError, asyncio.LimitOverrunError, ConnectionError, ValueError, OSError):
+        except (
+            asyncio.IncompleteReadError,
+            asyncio.TimeoutError,
+            asyncio.LimitOverrunError,
+            ConnectionError,
+            ValueError,
+            OSError,
+        ):
             pass
         finally:
             if client is not None:
@@ -270,18 +353,18 @@ class _Remote:
                 length = struct.unpack(">H", await reader.readexactly(2))[0]
             elif length == 127:
                 length = struct.unpack(">Q", await reader.readexactly(8))[0]
-            if length > 16384:                                          # our messages are tiny; anything huge is not ours
+            if length > 16384:  # our messages are tiny; anything huge is not ours
                 return
             mask = await reader.readexactly(4) if masked else b""
             data = await reader.readexactly(length)
             if masked:
                 data = bytes(byte ^ mask[i % 4] for i, byte in enumerate(data))
-            if opcode == 0x8:                                           # close
+            if opcode == 0x8:  # close
                 return
-            if opcode == 0x9:                                           # ping -> pong
+            if opcode == 0x9:  # ping -> pong
                 self._frame(c, 0xA, data)
                 continue
-            if opcode in (0x1, 0x0):                                    # text (0x0 = continuation of a split message)
+            if opcode in (0x1, 0x0):  # text (0x0 = continuation of a split message)
                 message += data
                 if fin:
                     self._message(c, message)
@@ -293,24 +376,24 @@ class _Remote:
             msg = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             return
-        if not isinstance(msg, dict):                                  # valid JSON, but not a message from our page
+        if not isinstance(msg, dict):  # valid JSON, but not a message from our page
             return
         kind = msg.get("t")
         if kind == "in":
             mask = msg.get("h")
             if isinstance(mask, int):
                 held = {name for i, name in enumerate(BITS) if mask >> i & 1}
-                c._press_events |= held - c.down                        # newly pressed
+                c._press_events |= held - c.down  # newly pressed
                 c.down = held
-        elif kind == "view":                                           # the phone's SCREEN button
+        elif kind == "view":  # the phone's SCREEN button
             c.wants_video = bool(msg.get("on"))
         elif kind == "hello":
             name = str(msg.get("name", "")).strip()[:14]
             if name:
                 c.name = name
-                c._sent = None                                          # tell it again, with the name
+                c._sent = None  # tell it again, with the name
 
-    #---------------- sending to a phone ----------------
+    # ---------------- sending to a phone ----------------
 
     def _frame(self, c, opcode, payload):
         n = len(payload)
