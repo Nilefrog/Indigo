@@ -1,14 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 a = Analysis(
-    ['Platform_Fighter.py'],
+    ["Platform_Fighter.py"],
     pathex=[],
     binaries=[],
     datas=[
-        ('tiles', 'tiles'),
-        ('sprites', 'sprites'),
-        ('sounds', 'sounds'),
-        ('fonts', 'fonts'),
+        ("tiles", "tiles"),
+        ("sprites", "sprites"),
+        ("sounds", "sounds"),
+        ("fonts", "fonts"),
     ],
     hiddenimports=[],
     hookspath=[],
@@ -25,7 +25,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='indigo',
+    name="indigo",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -45,5 +45,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='indigo - windows',
+    name="indigo - windows",
 )

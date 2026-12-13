@@ -7,11 +7,16 @@ Server.py  -  a dedicated Platform Fighter lobby server. Needs NO pygame and NO 
 Put it on a VPS / always-on PC, open that TCP port in its firewall, and give players "your.server.address".
 They choose  Online > Join a Server  and type the address. Anyone can create lobbies on it.
 """
-import sys, time
-from Network import LobbyServer, DEFAULT_PORT
+
+import sys
+import time
+
+from Network import DEFAULT_PORT, LobbyServer
+
 
 def log(*args):
     print(time.strftime("[%H:%M:%S]"), *args, flush=True)
+
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT

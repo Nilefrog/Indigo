@@ -1,19 +1,31 @@
-from GameSnake import *
+import inspect
+
+import pygame
+
+import MatchSystem as ms  # crowns + the renameable match awards
 from Controls import *
-import pygame, inspect
-from Remote import Remote   # phones used as controllers (see Remote.py)
-import MatchSystem as ms     # crowns + the renameable match awards
+from GameSnake import *
+from Remote import Remote  # phones used as controllers (see Remote.py)
 
-#Really, Really Overly Complicated Menu System, That Is essentially verbatim copied from around the internet.
-
+# Really, Really Overly Complicated Menu System, That Is essentially verbatim copied from around the internet.
 
 
-__all__ = ["MENU_BG", "Item", "Menu", "main_menu", "settings_menu", "controls_menu", "player_controls_menu",
-           "character_select", "pause_menu", "awards_menu"]
+__all__ = [
+    "MENU_BG",
+    "Item",
+    "Menu",
+    "main_menu",
+    "settings_menu",
+    "controls_menu",
+    "player_controls_menu",
+    "character_select",
+    "pause_menu",
+    "awards_menu",
+]
 
-#==========================================================
+# ==========================================================
 # MENUS
-#==========================================================
+# ==========================================================
 
 MENU_BG = (18, 18, 28)
 WHITE = (240, 240, 245)
@@ -23,28 +35,37 @@ GOLD = (255, 210, 80)
 GREEN = (110, 220, 130)
 RED = (240, 100, 100)
 
-REPEAT_DELAY = 22          # frames you hold a direction before it starts repeating
-REPEAT_RATE = 5            #  repeats every this many frames
+REPEAT_DELAY = 22  # frames you hold a direction before it starts repeating
+REPEAT_RATE = 5  #  repeats every this many frames
 
 _DIRS = ("up", "down", "left", "right")
 
-#The keys that work in every normal menu (arrows OR WASD, enter/space to pick, escape to go back)
-_SHARED_KEYS = {"up": ("up", "w"), "down": ("down", "s"), "left": ("left", "a"), "right": ("right", "d"),
-                "confirm": ("return", "space"), "back": ("escape", "backspace")}
+# The keys that work in every normal menu (arrows OR WASD, enter/space to pick, escape to go back)
+_SHARED_KEYS = {
+    "up": ("up", "w"),
+    "down": ("down", "s"),
+    "left": ("left", "a"),
+    "right": ("right", "d"),
+    "confirm": ("return", "space"),
+    "back": ("escape", "backspace"),
+}
 
-MENU_FONT = "Pixelart"   # Font changing shecanary (idek how this works, but it does)
+MENU_FONT = "Pixelart"  # Font changing shecanary (idek how this works, but it does)
 
 _Text = Text
+
+
 def Text(*args, **kwargs):
     kwargs.setdefault("font", MENU_FONT)
-    return _Text(*args, **kwargs)#What the hell is a kwargs
+    return _Text(*args, **kwargs)  # What the hell is a kwargs
 
-#==========================================================
+
+# ==========================================================
 # INPUT: turns keyboards and controllers into simple menu events
-#==========================================================
+# ==========================================================
+
 
 class Nav:
-
     def __init__(self, settings=None, profiles=False):
         self.settings, self.profiles = settings, profiles
         self._age = {}
@@ -71,7 +92,7 @@ class Nav:
             if Gamepad.held(i, "start"):
                 down.add((pad, "start"))
 
-        for cid in list(Remote.clients):                    # phones used as controllers
+        for cid in list(Remote.clients):  # phones used as controllers
             phone = ("remote", cid)
             for d in _DIRS:
                 if Remote.held(cid, d):
@@ -80,14 +101,16 @@ class Nav:
                 down.add((phone, "confirm"))
             if Remote.held(cid, "back"):
                 down.add((phone, "back"))
-            if Remote.held(cid, "pause"):                    # the phone's START button
+            if Remote.held(cid, "pause"):  # the phone's START button
                 down.add((phone, "start"))
 
         if self.profiles:
             for slot in range(MAX_PLAYERS):
                 keys = self.settings.keyboard[slot]
                 profile = ("profile", slot)
-                held = lambda *actions: any(keys[a] and Keyboard.held(keys[a]) for a in actions) #This Scares Me Still, Thank the docs for this one
+                held = lambda *actions: any(
+                    keys[a] and Keyboard.held(keys[a]) for a in actions
+                )  # This Scares Me Still, Thank the docs for this one
                 for d in _DIRS:
                     if held(d):
                         down.add((profile, d))
@@ -104,7 +127,11 @@ class Nav:
         for item in sorted(down - self._blocked, key=repr):
             age = self._age.get(item, 0) + 1
             self._age[item] = age
-            repeating = item[1] in _DIRS and age > REPEAT_DELAY and (age - REPEAT_DELAY) % REPEAT_RATE == 0
+            repeating = (
+                item[1] in _DIRS
+                and age > REPEAT_DELAY
+                and (age - REPEAT_DELAY) % REPEAT_RATE == 0
+            )
             if age == 1 or repeating:
                 events.append(item)
         for item in list(self._age):
@@ -113,21 +140,47 @@ class Nav:
         return events
 
 
-#==========================================================
+# ==========================================================
 # A LIST MENU
-#==========================================================
+# ==========================================================
 
-class Item: #I found this online, its acctually pretty cool, it allows you to "make a menu item with a label, a result, and optional callbacks for when the item is confirmed or when the left/right keys are pressed. It also has an optional value that can be displayed next to the label, and an enabled flag that determines whether the item can be selected." acording to someone
-    def __init__(self, label, result=None, on_confirm=None, on_left=None, on_right=None, value=None, enabled=True):
-        self.label, self.result, self.value, self.enabled = label, result, value, enabled
+
+class Item:  # I found this online, its acctually pretty cool, it allows you to "make a menu item with a label, a result, and optional callbacks for when the item is confirmed or when the left/right keys are pressed. It also has an optional value that can be displayed next to the label, and an enabled flag that determines whether the item can be selected." acording to someone
+    def __init__(
+        self,
+        label,
+        result=None,
+        on_confirm=None,
+        on_left=None,
+        on_right=None,
+        value=None,
+        enabled=True,
+    ):
+        self.label, self.result, self.value, self.enabled = (
+            label,
+            result,
+            value,
+            enabled,
+        )
         self.on_confirm, self.on_left, self.on_right = on_confirm, on_left, on_right
         self.box = self.label_text = self.value_text = None
 
 
 class Menu:
-    def __init__(self, title, items, subtitle="", hint="", spacing=56, width=620, top=None, title_colour=WHITE, back_result="back"):
+    def __init__(
+        self,
+        title,
+        items,
+        subtitle="",
+        hint="",
+        spacing=56,
+        width=620,
+        top=None,
+        title_colour=WHITE,
+        back_result="back",
+    ):
         self.items = items
-        self.back_result = back_result        # what escape / B returns. None = they can't back out of this menu
+        self.back_result = back_result  # what escape / B returns. None = they can't back out of this menu
         self.width = width
         self.selected = next((i for i, item in enumerate(items) if item.enabled), 0)
         self._sprites = []
@@ -140,8 +193,22 @@ class Menu:
             self._make(Text(subtitle, cx, 134, 24, GREY))
         if hint:
             self._make(Text(hint, cx, Screen.height - 26, 20, GREY))
-        for i, item in enumerate(items):         # all the Boxes first, so every bit of Text sits on top of them
-            item.box = self._make(Box(width, spacing - 6, GOLD, cx, top + i * spacing, alpha=40, border=2, border_colour=GOLD, radius=8))
+        for i, item in enumerate(
+            items
+        ):  # all the Boxes first, so every bit of Text sits on top of them
+            item.box = self._make(
+                Box(
+                    width,
+                    spacing - 6,
+                    GOLD,
+                    cx,
+                    top + i * spacing,
+                    alpha=40,
+                    border=2,
+                    border_colour=GOLD,
+                    radius=8,
+                )
+            )
         for i, item in enumerate(items):
             y = top + i * spacing
             item.label_text = self._make(Text(item.label, cx, y, 34, WHITE))
@@ -167,9 +234,9 @@ class Menu:
             s.delete()
         self._sprites = []
 
-    #Runs the menu until something closes it. Returns that item's result (None if the window was closed)
+    # Runs the menu until something closes it. Returns that item's result (None if the window was closed)
     async def run(self):
-        Remote.menu_opened()                         # phones show their menu buttons while any menu is on screen
+        Remote.menu_opened()  # phones show their menu buttons while any menu is on screen
         try:
             return await self._run()
         finally:
@@ -183,14 +250,20 @@ class Menu:
             await Screen.update()
             nav = self._nav
             for device, action in nav.poll():
-                if action == "start" and device[0] == "key":     # Enter already counts as "confirm", so don't press it twice
+                if (
+                    action == "start" and device[0] == "key"
+                ):  # Enter already counts as "confirm", so don't press it twice
                     continue
                 result = await self._handle(action)
-                if result is not None or self._nav is not nav:   # (a screen opened from here makes a fresh Nav, so the old events are stale)
+                if (
+                    result is not None or self._nav is not nav
+                ):  # (a screen opened from here makes a fresh Nav, so the old events are stale)
                     break
 
             if result is None:
-                if (Mouse.x, Mouse.y) != last_mouse:           # the mouse only steals the selection when it actually MOVES
+                if (
+                    (Mouse.x, Mouse.y) != last_mouse
+                ):  # the mouse only steals the selection when it actually MOVES
                     last_mouse = (Mouse.x, Mouse.y)
                     for i, item in enumerate(self.items):
                         if item.enabled and item.box.touching_mouse():
@@ -235,7 +308,9 @@ class Menu:
         if item.on_confirm:
             self._hide()
             outcome = item.on_confirm()
-            if inspect.isawaitable(outcome):     # a lambda that opens another screen hands back its coroutine
+            if inspect.isawaitable(
+                outcome
+            ):  # a lambda that opens another screen hands back its coroutine
                 await outcome
             self._nav = Nav()
             self._show()
@@ -250,10 +325,10 @@ class Menu:
             item.box.visible = selected
             item.label_text.colour = colour
             item.label_text.text = item.label
-            if item.value is None:                               # a lone label is centred
+            if item.value is None:  # a lone label is centred
                 item.label_text.x = cx
                 item.value_text.visible = False
-            else:                                                # a label with a value is split left / right
+            else:  # a label with a value is split left / right
                 value = str(item.value())
                 if selected and (item.on_left or item.on_right):
                     value = f"<  {value}  >"
@@ -264,19 +339,28 @@ class Menu:
                 item.value_text.x = right - item.value_text.width / 2
 
 
-#==========================================================
+# ==========================================================
 # MAIN MENU + SETTINGS
-#==========================================================
+# ==========================================================
+
 
 async def main_menu(settings, title="PLATFORM FIGHTER"):
-    items = [Item("Play", result="play"),
-             Item("Training", result="training"),
-             Item("Online", result="online"),
-             Item("Phone Controllers", on_confirm=remote_menu),
-             Item("Settings", on_confirm=lambda: settings_menu(settings)),
-             Item("Quit", result="quit")]
-    return await Menu(title, items, hint="Arrows / WASD / controller to move     Enter / Space / A to pick",
-                spacing=68, width=420, back_result=None).run()
+    items = [
+        Item("Play", result="play"),
+        Item("Training", result="training"),
+        Item("Online", result="online"),
+        Item("Phone Controllers", on_confirm=remote_menu),
+        Item("Settings", on_confirm=lambda: settings_menu(settings)),
+        Item("Quit", result="quit"),
+    ]
+    return await Menu(
+        title,
+        items,
+        hint="Arrows / WASD / controller to move     Enter / Space / A to pick",
+        spacing=68,
+        width=420,
+        back_result=None,
+    ).run()
 
 
 async def settings_menu(settings):
@@ -288,34 +372,70 @@ async def settings_menu(settings):
         settings.volume = max(0, min(100, settings.volume + step))
         settings.apply()
 
-    def cycle_volume():                                          # pressing confirm on the slider steps up, then wraps round to 0
-        settings.volume = 0 if settings.volume >= 100 else min(100, settings.volume + 10)
+    def cycle_volume():  # pressing confirm on the slider steps up, then wraps round to 0
+        settings.volume = (
+            0 if settings.volume >= 100 else min(100, settings.volume + 10)
+        )
         settings.apply()
 
-    items = [Item("Controls", on_confirm=lambda: controls_menu(settings)),
-             Item("Fullscreen", value=lambda: "On" if settings.fullscreen else "Off",
-                  on_confirm=toggle_fullscreen, on_left=toggle_fullscreen, on_right=toggle_fullscreen),
-             Item("Volume", value=lambda: f"{settings.volume}%",
-                  on_confirm=cycle_volume, on_left=lambda: change_volume(-10), on_right=lambda: change_volume(10)),
-             Item("Award Names", on_confirm=awards_menu),
-             Item("Back", result="back")]
-    await Menu("Settings", items, hint="Left / Right to change     Esc to go back", spacing=64, width=520).run()
+    items = [
+        Item("Controls", on_confirm=lambda: controls_menu(settings)),
+        Item(
+            "Fullscreen",
+            value=lambda: "On" if settings.fullscreen else "Off",
+            on_confirm=toggle_fullscreen,
+            on_left=toggle_fullscreen,
+            on_right=toggle_fullscreen,
+        ),
+        Item(
+            "Volume",
+            value=lambda: f"{settings.volume}%",
+            on_confirm=cycle_volume,
+            on_left=lambda: change_volume(-10),
+            on_right=lambda: change_volume(10),
+        ),
+        Item("Award Names", on_confirm=awards_menu),
+        Item("Back", result="back"),
+    ]
+    await Menu(
+        "Settings",
+        items,
+        hint="Left / Right to change     Esc to go back",
+        spacing=64,
+        width=520,
+    ).run()
     settings.save()
 
 
 async def controls_menu(settings):
     def summary(slot):
-        return "Keyboard + Controller" if settings.has_keyboard(slot) else "Controller only"
+        return (
+            "Keyboard + Controller"
+            if settings.has_keyboard(slot)
+            else "Controller only"
+        )
 
-    items = [Item(f"Player {slot + 1}", value=lambda s=slot: summary(s),
-                  on_confirm=lambda s=slot: player_controls_menu(settings, s)) for slot in range(MAX_PLAYERS)]
+    items = [
+        Item(
+            f"Player {slot + 1}",
+            value=lambda s=slot: summary(s),
+            on_confirm=lambda s=slot: player_controls_menu(settings, s),
+        )
+        for slot in range(MAX_PLAYERS)
+    ]
     items.append(Item("Back", result="back"))
-    await Menu("Controls", items, subtitle="Every player has their own keyboard and controller layout",
-         hint="Pick a player to change their controls     Esc to go back", spacing=64, width=700).run()
+    await Menu(
+        "Controls",
+        items,
+        subtitle="Every player has their own keyboard and controller layout",
+        hint="Pick a player to change their controls     Esc to go back",
+        spacing=64,
+        width=700,
+    ).run()
 
 
 async def player_controls_menu(settings, slot):
-    tab = ["keyboard"]                                           # a list, so the little functions below can change it
+    tab = ["keyboard"]  # a list, so the little functions below can change it
 
     def flip_tab():
         tab[0] = "pad" if tab[0] == "keyboard" else "keyboard"
@@ -331,25 +451,60 @@ async def player_controls_menu(settings, slot):
         else:
             settings.reset_pad(slot)
 
-    items = [Item("Device", value=lambda: "Keyboard" if tab[0] == "keyboard" else "Controller",
-                  on_confirm=flip_tab, on_left=flip_tab, on_right=flip_tab)]
+    items = [
+        Item(
+            "Device",
+            value=lambda: "Keyboard" if tab[0] == "keyboard" else "Controller",
+            on_confirm=flip_tab,
+            on_left=flip_tab,
+            on_right=flip_tab,
+        )
+    ]
     for action in ACTIONS:
-        items.append(Item(ACTION_LABELS[action], value=lambda a=action: binding(a),
-                          on_confirm=lambda a=action: _capture(settings, slot, a, tab[0])))
+        items.append(
+            Item(
+                ACTION_LABELS[action],
+                value=lambda a=action: binding(a),
+                on_confirm=lambda a=action: _capture(settings, slot, a, tab[0]),
+            )
+        )
     items.append(Item("Reset to Default", on_confirm=reset))
     items.append(Item("Back", result="back"))
-    await Menu(f"Player {slot + 1} Controls", items, hint="Left / Right: keyboard or controller     Enter: change a control     Esc: back",
-         spacing=42, width=620, title_colour=PLAYER_COLOURS[slot]).run()
+    await Menu(
+        f"Player {slot + 1} Controls",
+        items,
+        hint="Left / Right: keyboard or controller     Enter: change a control     Esc: back",
+        spacing=42,
+        width=620,
+        title_colour=PLAYER_COLOURS[slot],
+    ).run()
     settings.save()
 
 
-#Waits for the player to press the key / button they want. Escape cancels. Returns True if something was bound.
+# Waits for the player to press the key / button they want. Escape cancels. Returns True if something was bound.
 async def _capture(settings, slot, action, device):
     cx, cy = Screen.width / 2, Screen.height / 2
-    sprites = [Box(Screen.width, Screen.height, "black", cx, cy, alpha=235),
-               Text(ACTION_LABELS[action].upper(), cx, cy - 80, 60, PLAYER_COLOURS[slot], outline=3),
-               Text("Press a key..." if device == "keyboard" else "Press a controller button...", cx, cy, 36, WHITE),
-               Text("Esc to cancel", cx, cy + 60, 22, GREY)]
+    sprites = [
+        Box(Screen.width, Screen.height, "black", cx, cy, alpha=235),
+        Text(
+            ACTION_LABELS[action].upper(),
+            cx,
+            cy - 80,
+            60,
+            PLAYER_COLOURS[slot],
+            outline=3,
+        ),
+        Text(
+            "Press a key..."
+            if device == "keyboard"
+            else "Press a controller button...",
+            cx,
+            cy,
+            36,
+            WHITE,
+        ),
+        Text("Esc to cancel", cx, cy + 60, 22, GREY),
+    ]
     message = Text("", cx, cy + 115, 28, RED)
     sprites.append(message)
 
@@ -378,24 +533,43 @@ async def _capture(settings, slot, action, device):
     return bound
 
 
-#==========================================================
+# ==========================================================
 # AWARD NAMES  (Settings > Award Names)
 #   Players can type their own name for every match award, e.g. "Gravity's Biggest Fan" -> "Best At Falling".
 #   They're saved in records.json and show up on the match end screen.
-#==========================================================
+# ==========================================================
 
-#What shift turns each key into (letters just become capitals)
-_SHIFTED = {"1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
-            "-": "_", "=": "+", "'": '"', ";": ":", ",": "<", ".": ">", "/": "?"}
+# What shift turns each key into (letters just become capitals)
+_SHIFTED = {
+    "1": "!",
+    "2": "@",
+    "3": "#",
+    "4": "$",
+    "5": "%",
+    "6": "^",
+    "7": "&",
+    "8": "*",
+    "9": "(",
+    "0": ")",
+    "-": "_",
+    "=": "+",
+    "'": '"',
+    ";": ":",
+    ",": "<",
+    ".": ">",
+    "/": "?",
+}
 _PLAIN_KEYS = set("abcdefghijklmnopqrstuvwxyz0123456789-=',.;/")
 
 
-#Reads this frame's typed characters from the keyboard. Returns (characters, backspace_pressed, enter_pressed, escape_pressed)
+# Reads this frame's typed characters from the keyboard. Returns (characters, backspace_pressed, enter_pressed, escape_pressed)
 def _typed_this_frame():
     shift = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
     chars, backspace, enter, escape = "", False, False, False
     for name in Keyboard.pressed_keys():
-        if len(name) == 3 and name[0] == "[" and name[2] == "]" and name[1].isdigit():   # number pad keys are called "[1]"
+        if (
+            len(name) == 3 and name[0] == "[" and name[2] == "]" and name[1].isdigit()
+        ):  # number pad keys are called "[1]"
             name = name[1]
         if name == "space":
             chars += " "
@@ -406,22 +580,39 @@ def _typed_this_frame():
         elif name == "escape":
             escape = True
         elif name in _PLAIN_KEYS:
-            chars += (name.upper() if name.isalpha() else _SHIFTED.get(name, name)) if shift else name
+            chars += (
+                (name.upper() if name.isalpha() else _SHIFTED.get(name, name))
+                if shift
+                else name
+            )
     return chars, backspace, enter, escape
 
 
-#Pops up a box where the player types. Enter saves, Escape cancels. Returns the new text, or None if they cancelled.
+# Pops up a box where the player types. Enter saves, Escape cancels. Returns the new text, or None if they cancelled.
 async def _text_entry(prompt, current, hint_text="", max_len=ms.AWARD_MAX_LEN):
     cx, cy = Screen.width / 2, Screen.height / 2
-    sprites = [Box(Screen.width, Screen.height, "black", cx, cy, alpha=235),
-               Text(prompt, cx, cy - 130, 40, GOLD, outline=3)]
+    sprites = [
+        Box(Screen.width, Screen.height, "black", cx, cy, alpha=235),
+        Text(prompt, cx, cy - 130, 40, GOLD, outline=3),
+    ]
     if hint_text:
         sprites.append(Text(hint_text, cx, cy - 80, 22, GREY))
-    sprites.append(Box(820, 70, WHITE, cx, cy, alpha=25, border=3, border_colour=GOLD, radius=10))
+    sprites.append(
+        Box(820, 70, WHITE, cx, cy, alpha=25, border=3, border_colour=GOLD, radius=10)
+    )
     field = Text("", cx, cy, 44, WHITE, outline=2)
     count = Text("", cx + 340, cy + 56, 20, GREY)
-    sprites += [field, count,
-                Text("Type on the keyboard     Enter: save     Esc: cancel     Leave it blank to go back to the default", cx, cy + 110, 22, GREY)]
+    sprites += [
+        field,
+        count,
+        Text(
+            "Type on the keyboard     Enter: save     Esc: cancel     Leave it blank to go back to the default",
+            cx,
+            cy + 110,
+            22,
+            GREY,
+        ),
+    ]
 
     text, frame, held_backspace = current, 0, 0
     result = None
@@ -439,7 +630,7 @@ async def _text_entry(prompt, current, hint_text="", max_len=ms.AWARD_MAX_LEN):
                     text += c
             if backspace:
                 text = text[:-1]
-            if Keyboard.held("backspace"):                     # holding backspace keeps deleting
+            if Keyboard.held("backspace"):  # holding backspace keeps deleting
                 held_backspace += 1
                 if held_backspace > 25 and held_backspace % 3 == 0:
                     text = text[:-1]
@@ -455,7 +646,7 @@ async def _text_entry(prompt, current, hint_text="", max_len=ms.AWARD_MAX_LEN):
     return result
 
 
-#The "Phone Controllers" screen: shows the address (and a QR code if the optional qrcode package is installed) and who has connected.
+# The "Phone Controllers" screen: shows the address (and a QR code if the optional qrcode package is installed) and who has connected.
 async def remote_menu():
     try:
         url = await Remote.start()
@@ -465,17 +656,49 @@ async def remote_menu():
     sprites = [Text("Phone Controllers", cx, 70, 60, GOLD, outline=3)]
     qr_overlay = None
     if url is None:
-        sprites.append(Text("Couldn't start: every network port from 8765 to 8784 is busy.", cx, 300, 28, RED))
+        sprites.append(
+            Text(
+                "Couldn't start: every network port from 8765 to 8784 is busy.",
+                cx,
+                300,
+                28,
+                RED,
+            )
+        )
     else:
-        sprites += [Text("1. Join the same Wi-Fi as this computer", cx, 150, 28, WHITE),
-                    Text("2. On the phone, scan the code or type this address into its browser:", cx, 190, 28, WHITE),
-                    Text(url, cx, 245, 34 if len(url) < 40 else 28, GOLD, outline=2)]
+        sprites += [
+            Text("1. Join the same Wi-Fi as this computer", cx, 150, 28, WHITE),
+            Text(
+                "2. On the phone, scan the code or type this address into its browser:",
+                cx,
+                190,
+                28,
+                WHITE,
+            ),
+            Text(url, cx, 245, 34 if len(url) < 40 else 28, GOLD, outline=2),
+        ]
         qr_overlay = _qr_overlay(url, cx, 440, 250)
         if qr_overlay is not None:
             Screen.overlays.append(qr_overlay)
         else:
-            sprites.append(Text("(install the 'qrcode' package to show a scan-able code here)", cx, 400, 20, GREY))
-        sprites.append(Text("3. At the Play screen press OK on the phone to join. It shows the game too.", cx, 590, 26, WHITE))
+            sprites.append(
+                Text(
+                    "(install the 'qrcode' package to show a scan-able code here)",
+                    cx,
+                    400,
+                    20,
+                    GREY,
+                )
+            )
+        sprites.append(
+            Text(
+                "3. At the Play screen press OK on the phone to join. It shows the game too.",
+                cx,
+                590,
+                26,
+                WHITE,
+            )
+        )
     status = Text("", cx, 635, 26, GREEN)
     sprites += [status, Text("Back: return", cx, Screen.height - 24, 20, GREY)]
 
@@ -485,7 +708,11 @@ async def remote_menu():
         while Screen.running and not done:
             await Screen.update()
             names = [Remote.label(cid) for cid in Remote.clients]
-            status.text = ("Connected: " + ", ".join(names)) if names else "Waiting for a phone..."
+            status.text = (
+                ("Connected: " + ", ".join(names))
+                if names
+                else "Waiting for a phone..."
+            )
             for device, action in nav.poll():
                 if action in ("back", "confirm", "start"):
                     done = True
@@ -500,6 +727,7 @@ def _qr_overlay(url, cx, cy, size):
     """A function that draws a QR code of url on every frame, or None if the optional 'qrcode' package isn't installed."""
     try:
         import qrcode
+
         qr = qrcode.QRCode(border=0)
         qr.add_data(url)
         qr.make(fit=True)
@@ -507,7 +735,7 @@ def _qr_overlay(url, cx, cy, size):
     except Exception:
         return None
     modules = len(matrix)
-    cell = max(2, size // (modules + 4))                       # +4 = the white margin a scanner needs
+    cell = max(2, size // (modules + 4))  # +4 = the white margin a scanner needs
     side = cell * (modules + 4)
     surf = pygame.Surface((side, side))
     surf.fill((255, 255, 255))
@@ -520,43 +748,77 @@ def _qr_overlay(url, cx, cy, size):
 
 async def awards_menu():
     async def rename(key, what):
-        new = await _text_entry(f"Rename:  {what}", ms.records.award_label(key), "Shown on the match end screen")
+        new = await _text_entry(
+            f"Rename:  {what}",
+            ms.records.award_label(key),
+            "Shown on the match end screen",
+        )
         if new is not None:
             ms.records.set_award_name(key, new)
 
     def reset_all():
         ms.records.reset_award_names()
 
-    items = [Item(what, value=lambda k=key: ms.records.award_label(k),
-                  on_confirm=lambda k=key, w=what: rename(k, w))
-             for key, _, what, _, _ in ms.AWARD_DEFS]
+    items = [
+        Item(
+            what,
+            value=lambda k=key: ms.records.award_label(k),
+            on_confirm=lambda k=key, w=what: rename(k, w),
+        )
+        for key, _, what, _, _ in ms.AWARD_DEFS
+    ]
     items.append(Item("Reset All to Default", on_confirm=reset_all))
     items.append(Item("Back", result="back"))
-    await Menu("Award Names", items, subtitle="Pick an award to type your own name for it",
-         hint="Enter: rename (keyboard needed to type)     Esc: back", spacing=60, width=1000, title_colour=GOLD).run()
+    await Menu(
+        "Award Names",
+        items,
+        subtitle="Pick an award to type your own name for it",
+        hint="Enter: rename (keyboard needed to type)     Esc: back",
+        spacing=60,
+        width=1000,
+        title_colour=GOLD,
+    ).run()
 
 
-#==========================================================
+# ==========================================================
 # PAUSE
-#==========================================================
+# ==========================================================
+
 
 async def pause_menu():
-    dim = Box(Screen.width, Screen.height, "black", Screen.width / 2, Screen.height / 2, alpha=170)    # made first, so it sits BEHIND the menu's text
+    dim = Box(
+        Screen.width,
+        Screen.height,
+        "black",
+        Screen.width / 2,
+        Screen.height / 2,
+        alpha=170,
+    )  # made first, so it sits BEHIND the menu's text
     items = [Item("Resume", result="resume"), Item("Quit to Menu", result="quit")]
-    result = await Menu("Paused", items, hint="Esc to resume", spacing=68, width=420, back_result="resume").run()
+    result = await Menu(
+        "Paused",
+        items,
+        hint="Esc to resume",
+        spacing=68,
+        width=420,
+        back_result="resume",
+    ).run()
     dim.delete()
     return result
 
 
-#==========================================================
+# ==========================================================
 # CHARACTER SELECT
 #   Up to 4 players. Each joins with their own keyboard layout or controller, moves their own cursor, and locks in.
 #   Characters come from the dictionary you pass in (name -> class). Each class can define:
 #       title (shown name), blurb (one line), preview (sprite name), preview_size (percent)
 #   so adding a character to the game adds it to this screen automatically.
-#==========================================================
+# ==========================================================
 
-async def character_select(settings, characters, min_players=2, title="Choose Your Fighter"):
+
+async def character_select(
+    settings, characters, min_players=2, title="Choose Your Fighter"
+):
     W, H = Screen.width, Screen.height
     names = list(characters)
     tiles = names + ["Random"]
@@ -571,12 +833,24 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
         return tile if tile == "Random" else getattr(characters[tile], "title", tile)
 
     def blurb_of(tile):
-        return "Let fate decide." if tile == "Random" else getattr(characters[tile], "blurb", "")
+        return (
+            "Let fate decide."
+            if tile == "Random"
+            else getattr(characters[tile], "blurb", "")
+        )
 
-    #---------- layout ----------
+    # ---------- layout ----------
     make(Text(title, W / 2, 60, 56, WHITE, outline=3))
     status = make(Text("", W / 2, 118, 26, GREY))
-    make(Text("Join / pick: Jump or Light     Back: Heavy or Parry     Controller: A / B     Esc: main menu", W / 2, H - 26, 20, GREY))
+    make(
+        Text(
+            "Join / pick: Jump or Light     Back: Heavy or Parry     Controller: A / B     Esc: main menu",
+            W / 2,
+            H - 26,
+            20,
+            GREY,
+        )
+    )
 
     cols = min(count, 5)
     rows = -(-count // cols)
@@ -584,12 +858,30 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
     top, bottom = 150, 440
     tile_h = min(190, (bottom - top - (rows - 1) * gap) // rows)
     first_x = (W - (cols * tile_w + (cols - 1) * gap)) / 2 + tile_w / 2
-    first_y = top + ((bottom - top) - (rows * tile_h + (rows - 1) * gap)) / 2 + tile_h / 2
+    first_y = (
+        top + ((bottom - top) - (rows * tile_h + (rows - 1) * gap)) / 2 + tile_h / 2
+    )
 
     def tile_pos(i):
-        return first_x + (i % cols) * (tile_w + gap), first_y + (i // cols) * (tile_h + gap)
+        return first_x + (i % cols) * (tile_w + gap), first_y + (i // cols) * (
+            tile_h + gap
+        )
 
-    tile_boxes = [make(Box(tile_w, tile_h, GREY, *tile_pos(i), alpha=18, border=2, border_colour=GREY, radius=12)) for i in range(count)]
+    tile_boxes = [
+        make(
+            Box(
+                tile_w,
+                tile_h,
+                GREY,
+                *tile_pos(i),
+                alpha=18,
+                border=2,
+                border_colour=GREY,
+                radius=12,
+            )
+        )
+        for i in range(count)
+    ]
 
     for i, tile in enumerate(tiles):
         x, y = tile_pos(i)
@@ -598,13 +890,23 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
         else:
             cls = characters[tile]
             try:
-                preview = make(Sprite(getattr(cls, "preview", "player"), x, y - 20, size=getattr(cls, "preview_size", 300)))
+                preview = make(
+                    Sprite(
+                        getattr(cls, "preview", "player"),
+                        x,
+                        y - 20,
+                        size=getattr(cls, "preview_size", 300),
+                    )
+                )
                 preview.fixed = True
-            except FileNotFoundError:                            # a character with no art yet still gets a tile
+            except FileNotFoundError:  # a character with no art yet still gets a tile
                 make(Text(tile[:1], x, y - 20, 90, GREY))
         make(Text(title_of(tile), x, y + tile_h / 2 - 42, 26, WHITE))
 
-    tags = [make(Text("", 0, 0, 26, PLAYER_COLOURS[s], outline=2)) for s in range(MAX_PLAYERS)]
+    tags = [
+        make(Text("", 0, 0, 26, PLAYER_COLOURS[s], outline=2))
+        for s in range(MAX_PLAYERS)
+    ]
     for tag in tags:
         tag.visible = False
 
@@ -614,15 +916,31 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
     panels, headers, devices, bodies, subs = [], [], [], [], []
     for s in range(MAX_PLAYERS):
         px = pgap + pw / 2 + s * (pw + pgap)
-        panels.append(make(Box(pw, 180, GREY, px, py, alpha=18, border=2, border_colour=GREY, radius=12)))
-        headers.append(make(Text(f"PLAYER {s + 1}", px, py - 68, 30, PLAYER_COLOURS[s])))
-        if ms.records.crown_slot == s:                       # whoever won the last match wears the crown
+        panels.append(
+            make(
+                Box(
+                    pw,
+                    180,
+                    GREY,
+                    px,
+                    py,
+                    alpha=18,
+                    border=2,
+                    border_colour=GREY,
+                    radius=12,
+                )
+            )
+        )
+        headers.append(
+            make(Text(f"PLAYER {s + 1}", px, py - 68, 30, PLAYER_COLOURS[s]))
+        )
+        if ms.records.crown_slot == s:  # whoever won the last match wears the crown
             make(ms.Crown(headers[-1].x - headers[-1].width / 2 - 26, py - 70, 38))
         devices.append(make(Text("", px, py - 40, 20, GREY)))
         bodies.append(make(Text("", px, py - 4, 24, GREY, wrap=int(pw - 30))))
         subs.append(make(Text("", px, py + 50, 19, GREY, wrap=int(pw - 30))))
 
-    #---------- state ----------
+    # ---------- state ----------
     joined = {}
 
     def free_slot():
@@ -656,7 +974,9 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
             tile = tiles[joined[slot]["cursor"]]
             if tile == "Random":
                 tile = names[random_number(0, len(names) - 1)]
-            picks.append({"slot": slot, "character": tile, "device": joined[slot]["device"]})
+            picks.append(
+                {"slot": slot, "character": tile, "device": joined[slot]["device"]}
+            )
         return picks
 
     def refresh():
@@ -677,31 +997,52 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
             tags[slot].visible = p is not None
             if p is None:
                 devices[slot].text = ""
-                bodies[slot].text, bodies[slot].font_size, bodies[slot].colour = join_prompt(slot), 22, GREY
+                bodies[slot].text, bodies[slot].font_size, bodies[slot].colour = (
+                    join_prompt(slot),
+                    22,
+                    GREY,
+                )
                 subs[slot].text = ""
                 continue
             tile = tiles[p["cursor"]]
             here = on_tile[p["cursor"]]
             tx, ty = tile_pos(p["cursor"])
             tags[slot].text = f"[P{slot + 1}]" if p["locked"] else f"P{slot + 1}"
-            tags[slot].go_to(tx + (here.index(slot) - (len(here) - 1) / 2) * 58, ty + tile_h / 2 - 16)
-            devices[slot].text = ("Keyboard" if p["device"][0] == "profile" else
-                                  Remote.label(p["device"][1]) if p["device"][0] == "remote" else f"Controller {p['device'][1] + 1}")
-            bodies[slot].text, bodies[slot].font_size, bodies[slot].colour = title_of(tile), 38, WHITE
+            tags[slot].go_to(
+                tx + (here.index(slot) - (len(here) - 1) / 2) * 58, ty + tile_h / 2 - 16
+            )
+            devices[slot].text = (
+                "Keyboard"
+                if p["device"][0] == "profile"
+                else Remote.label(p["device"][1])
+                if p["device"][0] == "remote"
+                else f"Controller {p['device'][1] + 1}"
+            )
+            bodies[slot].text, bodies[slot].font_size, bodies[slot].colour = (
+                title_of(tile),
+                38,
+                WHITE,
+            )
             if p["locked"]:
                 subs[slot].text, subs[slot].colour = "READY", GREEN
             else:
                 subs[slot].text, subs[slot].colour = blurb_of(tile), GREY
 
         if all_ready():
-            status.text, status.colour = "Everyone is ready! Press Enter, Start, or confirm again to fight", GREEN
+            status.text, status.colour = (
+                "Everyone is ready! Press Enter, Start, or confirm again to fight",
+                GREEN,
+            )
         elif len(joined) < min_players:
             need = "At least 2 players needed" if min_players > 1 else "Join to start"
-            status.text, status.colour = f"Join with your keyboard or a controller. {need}", GREY
+            status.text, status.colour = (
+                f"Join with your keyboard or a controller. {need}",
+                GREY,
+            )
         else:
             status.text, status.colour = "Waiting for everyone to lock in...", GOLD
 
-    #---------- loop ----------
+    # ---------- loop ----------
     nav = Nav(settings, profiles=True)
     result, done = None, False
     refresh()
@@ -717,11 +1058,15 @@ async def character_select(settings, characters, min_players=2, title="Choose Yo
                 continue
 
             slot = next((s for s, p in joined.items() if p["device"] == device), None)
-            if slot is None:                                     # not playing yet
+            if slot is None:  # not playing yet
                 if action == "confirm":
                     slot = device[1] if kind == "profile" else free_slot()
                     if slot is not None and slot not in joined:
-                        joined[slot] = {"device": device, "cursor": slot % len(names), "locked": False}
+                        joined[slot] = {
+                            "device": device,
+                            "cursor": slot % len(names),
+                            "locked": False,
+                        }
                 elif action == "back" and not joined:
                     done = True
                 continue
