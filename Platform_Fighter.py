@@ -8430,20 +8430,16 @@ class SliceGroundWave:
         )
         self.hitbox.set_active(False)
 
-    def update(self, targets, tilemap):
+    def update(self, targets):
         if self.done:
             return
         next_x = self.x + self.SPEED * self.facing
-        next_floor = floor_below(
-            next_x,
-            self.floor_y - tilemap.tile_size * 2,
-            limit=tilemap.tile_size * 5,
-        )
+        next_floor = floor_below(next_x, self.floor_y + 4, limit=90)
         # A missing floor means the wave reached a ledge. A wall also stops it.
-        if next_floor is None or tilemap.is_solid(next_x, next_floor - 24):
+        if next_floor is None or level.is_solid(next_x, next_floor - 24):
             self.delete()
             return
-        if abs(next_floor - self.floor_y) > tilemap.tile_size:
+        if abs(next_floor - self.floor_y) > level.tile_size:
             self.delete()
             return
         self.x, self.floor_y = next_x, next_floor
@@ -8467,8 +8463,6 @@ class SliceGroundWave:
         if self.done:
             return
         self.done = True
-        if self in projectiles:
-            projectiles.remove(self)
         if self.visual is not None:
             self.visual.delete()
             self.visual = None
@@ -8654,9 +8648,7 @@ class Slice(Player):
         self.slice_charge = 0
         if grounded:
             def release_wave(owner):
-                wave = SliceGroundWave(owner)
-                if not wave.done:
-                    projectiles.append(wave)
+                owner.effects.append(SliceGroundWave(owner))
 
             self.start_attack(
                 Attack(
@@ -8766,7 +8758,26 @@ class Slice(Player):
         )
 
     def ground_stab(self):
-        self.start_attack(SliceGroundStab(self))
+        def lunge(owner):
+            owner.x_velocity = 9 * owner.facing
+
+        self.start_attack(
+            Attack(
+                self,
+                width=58,
+                height=72,
+                offset=(20, -38),
+                startup=2,
+                active=6,
+                recovery=10,
+                damage=6,
+                knockbackx=9,
+                knockbacky=14,
+                angle=82,
+                stun=13,
+                on_fire=lunge,
+            )
+        )
 
     def dive_slice(self):
         def bounce(owner):
