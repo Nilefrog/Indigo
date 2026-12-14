@@ -2849,8 +2849,10 @@ class Shockwave:
         self.left.already_hit = (
             self.right.already_hit
         )  # someone standing in the middle is only hit once
+        barrel = getattr(owner, "barrel", None)
         for hb in (self.right, self.left):
-            hb.projectile = _NoReflect()
+            # Parrying a barrel shockwave damages the barrel instead of stunning Rex.
+            hb.projectile = barrel if barrel is not None else _NoReflect()
             hb.set_active(True)
         self.done = False
         Particles.burst(
@@ -3357,7 +3359,7 @@ class BarrelDash(Move):
             o.x_velocity = 0
             o.y_velocity = 0
             if self.timer <= 0:
-                b.release(0, -17, "idle")
+                b.release(0, -17, "jump")
                 self.state, self.timer = "wait", 18
 
         elif self.state == "wait":
