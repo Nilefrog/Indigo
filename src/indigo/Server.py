@@ -11,7 +11,7 @@ They choose  Online > Join a Server  and type the address. Anyone can create lob
 import sys
 import time
 
-from Network import DEFAULT_PORT, LobbyServer
+from indigo.Network import DEFAULT_PORT, LobbyServer
 
 
 def log(*args):
