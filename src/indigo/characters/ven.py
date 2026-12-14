@@ -431,11 +431,11 @@ class Ven(Player):
                 startup=8,
                 active=4,
                 recovery=17,
-                damage=20,
+                damage=40,
                 knockbackx=2,
                 knockbacky=6,
                 angle=80,
-                stun=40,
+                stun=60,
                 sprite_name="ven_breaker",
                 sprite_frames=29,
             )
