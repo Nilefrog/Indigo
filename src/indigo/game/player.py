@@ -55,6 +55,7 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
         self.air_acceleration = 0.5
         self.walk_decceleration = 1
         self.air_decceleration = 0.2
+        self.soap_slick_timer = 0
         self.gravity = 0.4
         self.NoGravTimer = 0
         self.x_velocity = 0
@@ -139,6 +140,8 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
             self.NoGravTimer -= 1
         if self.parried_timer > 0:
             self.parried_timer -= 1
+        if self.soap_slick_timer > 0:
+            self.soap_slick_timer -= 1
 
         if self.dash_timer > 0:
             self.dash_timer -= 1
@@ -252,21 +255,22 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
                 self.NoGravTimer = 20
                 self.parryCooldown = 50
 
+        slick = 0.25 if self.soap_slick_timer > 0 else 1.0
         if self.coyote_time == COYOTE_TIME - 1:  # Friction Sepreate of actionability
             # Calculate Ground Friction
             if self.x_velocity > 0:
-                self.x_velocity -= self.walk_decceleration
+                self.x_velocity -= self.walk_decceleration * slick
                 self.x_velocity = max(self.x_velocity, 0)
             if self.x_velocity < 0:
-                self.x_velocity += self.walk_decceleration
+                self.x_velocity += self.walk_decceleration * slick
                 self.x_velocity = min(self.x_velocity, 0)
         else:
             # Calculate Air Friction
             if self.x_velocity > 0:
-                self.x_velocity -= self.air_decceleration
+                self.x_velocity -= self.air_decceleration * slick
                 self.x_velocity = max(self.x_velocity, 0)
             if self.x_velocity < 0:
-                self.x_velocity += self.air_decceleration
+                self.x_velocity += self.air_decceleration * slick
                 self.x_velocity = min(self.x_velocity, 0)
 
         self.x += self.x_velocity
