@@ -637,7 +637,6 @@ class Casino(Player):
         self.slice_charge = Slice.CHARGE_MAX
         self.hits_taken = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
-        self.claus_dash_cooldown = 0
 
     def _borrowed_moves(self):
         g = self.coyote_time == COYOTE_TIME
