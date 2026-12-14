@@ -1,3 +1,4 @@
+
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
@@ -8,13 +9,13 @@ ASSETS = PACKAGE / "assets"
 
 a = Analysis(
     [str(PACKAGE / "__init__.py")],
-    pathex=[str(PACKAGE)],
+    pathex=[str(ROOT / "src")],
     binaries=[],
     datas=[
-        (str(ASSETS / "tiles"), "tiles"),
-        (str(ASSETS / "sprites"), "sprites"),
-        (str(ASSETS / "sounds"), "sounds"),
-        (str(ASSETS / "fonts"), "fonts"),
+        (str(ASSETS / "tiles"), "indigo/assets/tiles"),
+        (str(ASSETS / "sprites"), "indigo/assets/sprites"),
+        (str(ASSETS / "sounds"), "indigo/assets/sounds"),
+        (str(ASSETS / "fonts"), "indigo/assets/fonts"),
     ],
     hiddenimports=[
         "miniupnpc",
@@ -27,6 +28,7 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+
 pyz = PYZ(a.pure)
 
 exe = EXE(
