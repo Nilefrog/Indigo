@@ -454,6 +454,10 @@ class CleaningLady(Player):
             bar = Hitbox(
                 owner, 12, 12, (0, 0), damage=2, kbx=3, kby=3, angle=20, stun=6
             )
+            def make_slippery(target):
+                target.soap_slick_timer = max(target.soap_slick_timer, 180)
+
+            bar.on_hit = make_slippery
             Projectile(
                 owner.x + 18 * owner.facing,
                 owner.y,
