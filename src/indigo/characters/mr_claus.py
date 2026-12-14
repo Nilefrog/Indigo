@@ -1001,6 +1001,8 @@ class MrClaus(Player):
         )
 
     def up_heavy(self):
+        if self.used_sleigh:
+            return
         self.used_sleigh = True
         self.claus_dash_chain = 0
         self.start_attack(ClausSleighRide(self, claus_colour(self)))
