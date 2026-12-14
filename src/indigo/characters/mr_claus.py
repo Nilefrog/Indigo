@@ -538,7 +538,7 @@ class ClausSleighRide(Move):
         o.y += dy * 7
         o.x_velocity = o.y_velocity = 0
         o.NoGravTimer = 3
-        if level.touching(o):
+        if _game.level.touching(o):
             o.x, o.y = old_x, old_y
         self.visual.x, self.visual.y = o.x, o.y
         self.timer -= 1
@@ -942,7 +942,7 @@ class MrClaus(Player):
         x = self.x + 54 * self.facing
         floor_y = self.y
         for _ in range(100):
-            if level.is_solid(x, floor_y + 12):
+            if _game.level.is_solid(x, floor_y + 12):
                 break
             floor_y += 8
         projectiles.append(ClausChristmasTree(self, x, floor_y, claus_colour(self)))
