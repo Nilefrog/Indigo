@@ -79,13 +79,13 @@ class LightPillar:
 
     def __init__(self, owner, x, facing):
         self.owner, self.x, self.facing = owner, x, facing
-        self.y = level.height / 2
+        self.y = _game.level.height / 2
         self.t = 0
         self.done = False
         self.hitbox = Hitbox(
             owner,
             self.WIDTH,
-            level.height,
+            _game.level.height,
             (0, 0),
             damage=7,
             kbx=4,
@@ -98,7 +98,7 @@ class LightPillar:
             _NoReflect()
         )  # a parry blocks it but doesn't stun Angellica
         self.vis = Box(
-            20, level.height, (255, 245, 190), x, self.y, alpha=40, fixed=False
+            20, _game.level.height, (255, 245, 190), x, self.y, alpha=40, fixed=False
         )
 
     def update(self, targets):
@@ -171,7 +171,7 @@ class Starball:
         if self.state == "fly":
             self.vx *= 0.93
             nx = self.x + self.vx
-            if level.is_solid(nx + math.copysign(13, self.vx), self.y):
+            if _game.level.is_solid(nx + math.copysign(13, self.vx), self.y):
                 self.vx = 0  # hit a wall: stops dead
             else:
                 self.x = nx
@@ -439,7 +439,7 @@ class GrabSlam(Move):
         t.NoGravTimer = 2
         t.x_velocity = t.y_velocity = 0
         tx, ty = o.x + 24 * self.facing, o.y + 4
-        if level.is_solid(tx, ty):
+        if _game.level.is_solid(tx, ty):
             tx, ty = o.x, o.y
         t.x, t.y = tx, ty
 
@@ -830,7 +830,7 @@ class Angellica(Player):
             return
 
         def fire(owner):
-            x = max(60, min(level.width - 60, owner.x + 100 * owner.facing))
+            x = max(60, min(_game.level.width - 60, owner.x + 100 * owner.facing))
             owner.effects.append(LightPillar(owner, x, owner.facing))
 
         self.start_attack(
