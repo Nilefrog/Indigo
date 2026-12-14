@@ -7588,6 +7588,22 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self._barrel = None  # Rex's barrel and Watcher's portals only exist once one of their moves has been borrowed
         self._portals = None
+        self.slice_charge = 3
+        self.slice_up_heavy_used = False
+        self.used_up_special = False
+        self.used_side_special = False
+        self.hits_taken = 0
+        self.snow_charge = 0
+        self.storm_timer = self.storm_spawn_timer = self.storm_waves_remaining = 0
+        self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.used_sleigh = False
+        self.present = None
+        self.captive = None
+        self.buff_timer = 0
+        self.power = 1.0
+        self.knockback_power = 1.0
+        self.claus_dash_cooldown = 0
+        self.projectile_dash_count = 0
 
     # ---------------- borrowing other characters' moves ----------------
 
@@ -7643,6 +7659,17 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self.portal_cd = [0, 0]
         self.deny_timer = 0
+        self.slice_charge = 3
+        self.slice_up_heavy_used = False
+        self.used_up_special = False
+        self.used_side_special = False
+        self.hits_taken = 0
+        self.snow_charge = 0
+        self.storm_timer = self.storm_spawn_timer = self.storm_waves_remaining = 0
+        self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.used_sleigh = False
+        self.claus_dash_cooldown = 0
+        self.projectile_dash_count = 0
 
     def _borrowed_moves(self):
         g = self.coyote_time == COYOTE_TIME
@@ -7661,7 +7688,7 @@ class Casino(Player):
             (Rend, "consume", {}),
             (Rend, "frenzy_dive", {}),
             (Rend, "pierce", {"aerial": not g}),
-            (Rend, "throw_stone", {}),
+            (Rend, "grapple", {}),
             (Rend, "stab", {}),
             (Rend, "poke", {}),
             (Rend, "jab", {}),
@@ -7724,6 +7751,37 @@ class Casino(Player):
             (Sion, "upper_slice", {}),
             (Sion, "low_slice", {}),
             (Sion, "slash", {}),
+            # Slice
+            (Slice, "orbit_dash", {}),
+            (Slice, "crosscut", {}),
+            (Slice, "slice_up_heavy", {}),
+            (Slice, "slice_down_b", {"grounded": g}),
+            (Slice, "knife", {}),
+            (Slice, "side_slash", {}),
+            (Slice, "rising_slash", {}),
+            (Slice, "ground_stab", {}),
+            (Slice, "dive_slice", {}),
+            # Godhunter
+            (Godhunter, "up_slash", {}),
+            (Godhunter, "side_slash", {}),
+            (Godhunter, "spike_burst", {}),
+            (Godhunter, "pull_shot", {}),
+            (Godhunter, "dive_slash", {}),
+            (Godhunter, "heavy_bolt", {}),
+            (Godhunter, "teleport_dive", {}),
+            (Godhunter, "side_charge", {}),
+            (Godhunter, "rising_cross", {}),
+            (Godhunter, "aerial_dive", {}),
+            # Mr Claus
+            (MrClaus, "start_snowstorm", {}),
+            (MrClaus, "cannon", {}),
+            (MrClaus, "up_light", {}),
+            (MrClaus, "side_light", {}),
+            (MrClaus, "down_light", {}),
+            (MrClaus, "up_heavy", {}),
+            (MrClaus, "side_heavy", {}),
+            (MrClaus, "down_heavy", {}),
+            (MrClaus, "christmas_tree", {}),
             # Casino's own other moves
             (Casino, "coin_throw", {}),
             (Casino, "wide_roll", {}),
@@ -7803,6 +7861,17 @@ class Casino(Player):
         self.lifts = Watcher.MAX_LIFTS
         self.portal_cd = [0, 0]
         self.pain = 0
+        self.slice_charge = 3
+        self.slice_up_heavy_used = False
+        self.used_up_special = False
+        self.used_side_special = False
+        self.hits_taken = 0
+        self.snow_charge = 0
+        self.storm_timer = self.storm_spawn_timer = self.storm_waves_remaining = 0
+        self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.used_sleigh = False
+        self.claus_dash_cooldown = 0
+        self.projectile_dash_count = 0
         self.heal_left = SION_HEAL_BUDGET
         self.rises = SION_MAX_RISES
         self.max_jump_charges = 1  # before super(), which refills jumps up to this
@@ -7924,6 +7993,9 @@ class Casino(Player):
                     self.coin_throw()
 
     # ---------------- HEAVY ----------------
+
+    def start_snowstorm(self):
+        self.start_attack(CasinoSnowstorm(self))
 
     def coin_toss(
         self,
