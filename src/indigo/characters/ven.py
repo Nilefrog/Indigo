@@ -49,7 +49,8 @@ class BlastBouncer(Move):
             else:
                 o.direction = 90 if self.facing > 0 else 270
 
-        self.timer -= 1
+        if self.state != "hold":
+            self.timer -= 1
         for hb in self.hitboxes:
             hb.place(o.x, o.y, self.facing)
 
