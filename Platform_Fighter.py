@@ -7498,6 +7498,29 @@ class CasinoDash(Move):
         self._tick_trail(targets)
 
 
+class CasinoSnowstorm(Move):
+    """Casino borrows Mr Claus's snowstorm: five waves of falling snow projectiles."""
+    WAVES = 5
+    PROJECTILES_PER_WAVE = 8
+    INTERVAL = 72
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.age = 0
+        self.wave = 0
+    def update(self, targets):
+        if self.age % self.INTERVAL == 0 and self.wave < self.WAVES:
+            top = Stage.camera.y - Screen.height / 2 - 24
+            colour = claus_colour(self.owner)
+            for _ in range(self.PROJECTILES_PER_WAVE):
+                x = Stage.camera.x + sim_rng.randint(-Screen.width // 2 + 16, Screen.width // 2 - 16)
+                y = top - sim_rng.randint(0, 150)
+                projectiles.append(ClausSnowSpike(self.owner, x, y, colour, sim_rng.randint(8, 12)))
+            self.wave += 1
+        self.age += 1
+        if self.wave >= self.WAVES and self.age >= self.WAVES * self.INTERVAL:
+            self.end(recovery=8)
+
+
 class Casino(Player):
     sprite_name = "Casino"
     preview = "Casino"
