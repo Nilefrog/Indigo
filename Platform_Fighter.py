@@ -10022,6 +10022,8 @@ class ClausProjectileDash(Move):
         self.angle = math.degrees(math.atan2(-self.direction[1], self.direction[0]))
         owner.claus_dash_cooldown = 12
         owner.projectile_dash_count += 1
+        self.chain_counted = True
+        self.reached_target = False
         self.knockback = 7 + owner.projectile_dash_count * 2
         self.trail = []
         self.shared_hits = set()
@@ -10031,6 +10033,8 @@ class ClausProjectileDash(Move):
         p = self.target_projectile
         if p is None:
             return
+        self.reached_target = True
+        self.chain_counted = False
         if hasattr(p, "delete"):
             p.delete()
         else:
@@ -10042,6 +10046,11 @@ class ClausProjectileDash(Move):
         if p in projectiles:
             projectiles.remove(p)
         self.target_projectile = None
+    def _undo_chain(self):
+        if self.chain_counted and not self.reached_target:
+            self.owner.projectile_dash_count = max(0, self.owner.projectile_dash_count - 1)
+            self.chain_counted = False
+
     def update(self, targets):
         o = self.owner
         if self.finished:
@@ -10055,7 +10064,7 @@ class ClausProjectileDash(Move):
             o.NoGravTimer = 2
             if level.touching(o):
                 o.x, o.y = old_x, old_y
-                o.projectile_dash_count = max(0, o.projectile_dash_count - 1)
+                self._undo_chain()
                 self.target_projectile = None
                 self.state, self.timer = "trail", self.TRAIL_FRAMES
             else:
@@ -10074,7 +10083,7 @@ class ClausProjectileDash(Move):
                     self._consume_target()
                     self.state, self.timer = "trail", self.TRAIL_FRAMES
                 elif self.timer <= 0:
-                    o.projectile_dash_count = max(0, o.projectile_dash_count - 1)
+                    self._undo_chain()
                     self.target_projectile = None
                     self.state, self.timer = "trail", self.TRAIL_FRAMES
         elif self.state == "trail":
@@ -10090,6 +10099,7 @@ class ClausProjectileDash(Move):
                 o.NoGravTimer = 0
                 self.end(recovery=5)
     def cancel(self):
+        self._undo_chain()
         self.owner.NoGravTimer = 0
         super().cancel()
 
