@@ -1958,8 +1958,6 @@ class RendGrapple(Move):
 
     def _finish(self, upward=False):
         o = self.owner
-        self.rope.delete()
-        self.hook.delete()
         o.NoGravTimer = 0
         if upward:
             o.x_velocity = 3 * self.facing
@@ -7877,6 +7875,12 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self.max_jump_charges = 1  # before super(), which refills jumps up to this
         self.clear_orbs()
+        if self.present is not None and self.present in projectiles:
+            self.present.delete()
+        self.present = None
+        if self.captive is not None and isinstance(self.captive.current_attack, ClausSackCapture):
+            self.captive.current_attack.release(False)
+        self.captive = None
         if self._barrel is not None:
             self._barrel.drop()
         if self._portals is not None:
