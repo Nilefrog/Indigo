@@ -7933,6 +7933,12 @@ class Casino(Player):
             if self._portals in portal_sets:
                 portal_sets.remove(self._portals)
             self._portals = None
+        if self.present is not None and self.present in projectiles:
+            self.present.delete()
+        self.present = None
+        if self.captive is not None and isinstance(self.captive.current_attack, ClausSackCapture):
+            self.captive.current_attack.release(False)
+        self.captive = None
         self.vanished = False
         if gamble.flip is not None and gamble.flip.owner is self:
             gamble.flip.delete()
