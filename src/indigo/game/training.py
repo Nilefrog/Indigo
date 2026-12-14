@@ -1,13 +1,13 @@
-from indigo import MatchSystem as ms
-from indigo.Controls import MAX_PLAYERS
-from indigo.GameSnake import Particles, Keyboard, Gamepad, Box, Screen, Text
-from indigo.Menus import Item, Menu, character_select, MENU_BG
-from indigo.game.settings import settings
-from indigo.game.map import MAPS
 import indigo.game.combat.projectile as _projectile
-from indigo.characters.characters import CHARACTERS
-from indigo.game.dummy import DUMMY_BEHAVIOURS
 import indigo.game.game as _game
+from indigo import MatchSystem as ms
+from indigo.characters.characters import CHARACTERS
+from indigo.Controls import MAX_PLAYERS
+from indigo.game.dummy import DUMMY_BEHAVIOURS
+from indigo.game.map import MAPS
+from indigo.game.settings import settings
+from indigo.GameSnake import Box, Gamepad, Keyboard, Particles, Screen, Text
+from indigo.Menus import MENU_BG, Item, Menu, character_select
 
 # ==========================================================
 # TRAINING MODE
@@ -51,7 +51,11 @@ def training_reset():
         p.facing = 1 if p.x < level.width / 2 else -1
         p.health = _game.training.reset_damage if p is _game.training.dummy else 0
     Particles.clear()
-    _game.training.combo, _game.training.combo_damage, _game.training.since_hit = 0, 0.0, 999
+    _game.training.combo, _game.training.combo_damage, _game.training.since_hit = (
+        0,
+        0.0,
+        999,
+    )
 
 
 def training_reset_requested():
@@ -79,11 +83,15 @@ async def training_pause_menu():
         )
 
     def set_behaviour(step):
-        _game.training.behaviour = cycle(DUMMY_BEHAVIOURS, _game.training.behaviour, step)
+        _game.training.behaviour = cycle(
+            DUMMY_BEHAVIOURS, _game.training.behaviour, step
+        )
         _game.training.dummy.behaviour = _game.training.behaviour
 
     def set_damage(step):
-        _game.training.reset_damage = cycle(TRAINING_DAMAGES, _game.training.reset_damage, step)
+        _game.training.reset_damage = cycle(
+            TRAINING_DAMAGES, _game.training.reset_damage, step
+        )
         _game.training.dummy.health = _game.training.reset_damage
 
     def toggle_auto(step):
@@ -152,7 +160,7 @@ async def start_training(entries, map_index):
     _game.training.hud = [Text("", 0, 0, 28, "white", outline=3) for _ in range(4)]
     _game.training.hud.append(
         Text(
-            "R / Back: reset     Esc / Start: _game.training menu",
+            "R / Back: reset     Esc / Start: training menu",
             Screen.width / 2,
             66,
             20,
@@ -173,7 +181,9 @@ def training_update_ui(frame):
     if d is not None:
         _game.hud[d.slot].text = f"DUMMY  {int(d.health)}%"
     _game.ui.clock.text.text = "TRAINING"
-    combo_on = _game.training.since_hit <= TRAINING_COMBO_GAP and _game.training.combo > 1
+    combo_on = (
+        _game.training.since_hit <= TRAINING_COMBO_GAP and _game.training.combo > 1
+    )
     lines = (
         f"HITS  {_game.training.combo}",
         f"COMBO DAMAGE  {int(_game.training.combo_damage)}",
@@ -187,7 +197,7 @@ def training_update_ui(frame):
 
 
 async def run_training():
-    """Plays until the player picks something that leaves _game.training. Returns 'select', 'map' or 'quit'."""
+    """Plays until the player picks something that leaves training. Returns 'select', 'map' or 'quit'."""
     frame = 0
     ms.State.frame = 0
     training_update_ui(0)
