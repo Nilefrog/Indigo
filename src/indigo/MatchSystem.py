@@ -20,14 +20,14 @@ import textwrap
 
 import pygame
 
-import GameSnake
-from GameSnake import *
+from indigo import GameSnake
+from indigo.GameSnake import *
 
 FPS = 60
 CREDIT_FRAMES = (
     300  # a self destruct only counts as a KO if someone hit you in the last 5 seconds
 )
-SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "records.json")
+SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../records.json")
 GOLD = (255, 205, 50)
 
 

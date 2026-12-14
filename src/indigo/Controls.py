@@ -2,7 +2,7 @@ import copy
 import json
 import os
 
-from GameSnake import *
+from indigo.GameSnake import *
 
 __all__ = [
     "MAX_PLAYERS",

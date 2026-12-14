@@ -4,27 +4,27 @@ import os
 import random
 import sys
 import textwrap
-import time
+from importlib.resources import as_file, files
 
 import pygame
 
 __all__ = [
-    "random_number",
-    "random_float",
-    "Screen",
-    "color",
-    "colour",
+    "Box",
+    "Gamepad",
     "Keyboard",
     "Mouse",
-    "Gamepad",
+    "Particles",
+    "Screen",
+    "Sound",
     "Sprite",
     "Stage",
-    "Sound",
-    "Zone",
-    "TileMap",
-    "Particles",
     "Text",
-    "Box",
+    "TileMap",
+    "Zone",
+    "color",
+    "colour",
+    "random_float",
+    "random_number",
 ]
 
 # All Of This Code is Based off of the pygame library!, You Can Read About it Here: https://www.pygame.org/docs/
@@ -280,13 +280,14 @@ def _load_images_from_disk(kind, name):
 
 # This Loads the images directly out of the cache.
 def _load_images(kind, name):
+    kind = assets/kind
     if (kind, name) not in _image_cache:
         _image_cache[(kind, name)] = _load_images_from_disk(kind, name)
     return _image_cache[(kind, name)]
 
 
 def _find_sound(name):
-    folder = os.path.join(_project_dir, "sounds")
+    folder = os.path.join(_project_dir, assets / "sounds")
     if not os.path.isdir(folder):
         raise FileNotFoundError(
             f"Error!: No Folder Named 'sounds'. It Should Be Next to Your Script, Here: {_project_dir}"
@@ -663,7 +664,7 @@ def _get_font(name, size, bold, italic):
         if (
             name is not None
         ):  # first look in a folder called "fonts" next to your script, then at the fonts installed on the computer
-            folder = os.path.join(_project_dir, "fonts")
+            folder = os.path.join(_project_dir, assets / "fonts")
             if os.path.isdir(
                 folder
             ):  # compared in lower case, because "Pixelart.TTF" is a different file to "Pixelart.ttf" on Linux and in the browser
@@ -1104,6 +1105,7 @@ class Zone:
 
 # ======TILEMAP======
 
+assets = files("indigo") / "assets"
 
 # Draw your level as text! Every character is one tile.
 # legend says which image (from the 'tiles' folder) each character uses.

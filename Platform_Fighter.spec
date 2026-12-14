@@ -1,16 +1,25 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
+
+ROOT = Path(SPECPATH)
+PACKAGE = ROOT / "src" / "indigo"
+ASSETS = PACKAGE / "assets"
+
 a = Analysis(
-    ["Platform_Fighter.py"],
-    pathex=[],
+    [str(PACKAGE / "__init__.py")],
+    pathex=[str(PACKAGE)],
     binaries=[],
     datas=[
-        ("tiles", "tiles"),
-        ("sprites", "sprites"),
-        ("sounds", "sounds"),
-        ("fonts", "fonts"),
+        (str(ASSETS / "tiles"), "tiles"),
+        (str(ASSETS / "sprites"), "sprites"),
+        (str(ASSETS / "sounds"), "sounds"),
+        (str(ASSETS / "fonts"), "fonts"),
     ],
-    hiddenimports=[],
+    hiddenimports=[
+        "miniupnpc",
+        "qrcode",
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

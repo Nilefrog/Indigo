@@ -9,11 +9,11 @@ Platform_Fighter.py, which hands us a `play_match(client, payload)` function to 
 import threading
 from collections import namedtuple
 
-import MatchSystem as ms
-import Network
-from Controls import MAX_PLAYERS, PLAYER_COLOURS
-from GameSnake import *
-from Menus import (
+import indigo.MatchSystem as ms
+from indigo import Network
+from indigo.Controls import MAX_PLAYERS, PLAYER_COLOURS
+from indigo.GameSnake import *
+from indigo.Menus import (
     DARK,
     GOLD,
     GREEN,
