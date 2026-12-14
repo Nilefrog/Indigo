@@ -479,7 +479,7 @@ class Sion(Player):
 
     def start_pain_bond(self):
         self.bond_timer = 7 * Screen.fps
-        self.knockback_resistance = 0.25
+        self.knockback_resistance = 1.0
         self.bond_aura.visible = True
         Particles.burst(
             self.x,
@@ -500,7 +500,7 @@ class Sion(Player):
 
     def pain_limits(self):
         """(lowest, highest) number he can pick: he can't heal more than he has damage / budget, or add more than fits in the bar."""
-        return -int(min(self.heal_left, self.health)), int(SION_MAX_PAIN - self.pain)
+        return 0, int(SION_MAX_PAIN - self.pain)
 
     def apply_pain(self, amount):
         if amount > 0:
@@ -519,20 +519,6 @@ class Sion(Player):
             if self.pain >= SION_MAX_PAIN:  # full bar: bat form, extra jumps
                 self.max_jump_charges = SION_BAT_JUMPS
                 self.jump_charges = SION_BAT_JUMPS
-        elif amount < 0:
-            healed = min(-amount, self.health, self.heal_left)
-            self.health -= healed
-            self.heal_left -= healed
-            Particles.burst(
-                self.x,
-                self.y,
-                count=10 + int(healed) // 3,
-                colour=[(255, 255, 255), (255, 190, 190)],
-                speed=(1, 4),
-                life=(15, 30),
-                size=(2, 4),
-                gravity=-0.05,
-            )
 
     def hold_still(self):
         self.x_velocity = 0
@@ -675,6 +661,8 @@ class Sion(Player):
     def pain_trade(
         self,
     ):  # neutral + heavy: pick a number, press heavy again to lock it in
+        if self.pain >= SION_MAX_PAIN:
+            return
         if isinstance(self, Sion):
             self.clear_pain_bond()
         self.start_attack(PainTrade(self))
