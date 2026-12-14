@@ -27,7 +27,7 @@ See [CHARACTERS.md](CHARACTERS.md) for the full character and moveset reference.
 
 ## Running from Source
 
-Requires Python.
+Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 
 Clone the repository:
 
@@ -36,16 +36,16 @@ git clone https://github.com/Nilefrog/Indigo.git
 cd Indigo
 ```
 
-Install the dependencies:
+Install the project dependencies:
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ```
 
 Launch the game:
 
 ```bash
-python Platform_Fighter.py
+uv run indigo
 ```
 
 ## Phones as Controllers (Same Wi-Fi)
@@ -75,13 +75,13 @@ You can host a game directly from the Online menu or connect to an existing serv
 For dedicated server hosting:
 
 ```bash
-python Server.py
+uv run python -m indigo.Server
 ```
 
 The server uses port `7777` by default. You can specify a different port:
 
 ```bash
-python Server.py 9000
+uv run python -m indigo.Server 9000
 ```
 
 ## Building
