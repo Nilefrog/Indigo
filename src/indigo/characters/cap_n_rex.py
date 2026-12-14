@@ -49,7 +49,7 @@ class Shockwave:
             self.right.already_hit
         )  # someone standing in the middle is only hit once
         for hb in (self.right, self.left):
-            hb.projectile = _NoReflect()
+            hb.projectile = owner.barrel
             hb.set_active(True)
         self.done = False
         Particles.burst(
@@ -562,7 +562,7 @@ class BarrelDash(Move):
             o.x_velocity = 0
             o.y_velocity = 0
             if self.timer <= 0:
-                b.release(0, -17, "idle")
+                b.release(0, -17, "jump")
                 self.state, self.timer = "wait", 18
 
         elif self.state == "wait":
