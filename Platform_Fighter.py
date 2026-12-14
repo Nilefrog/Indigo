@@ -7600,7 +7600,6 @@ class Casino(Player):
         self.present = None
         self.captive = None
         self.buff_timer = 0
-        self.power = 1.0
         self.knockback_power = 1.0
         self.claus_dash_cooldown = 0
         self.projectile_dash_count = 0
@@ -9984,12 +9983,101 @@ class ClausSleighProjectile:
             projectiles.remove(self)
 
 
+class ClausProjectileDash(Move):
+    """Dash to the nearest enemy projectile, consuming it and leaving a short damaging trail."""
+    SPEED = 18
+    TRAIL_FRAMES = 9
+    def __init__(self, owner):
+        super().__init__(owner)
+        candidates = [p for p in projectiles
+            if getattr(p, "owner", None) is not owner
+            and hasattr(p, "x") and hasattr(p, "y")
+            and not getattr(p, "done", False)]
+        if not candidates:
+            self.end()
+            return
+        self.target_projectile = min(candidates, key=lambda p: (p.x-owner.x)**2 + (p.y-owner.y)**2)
+        self.destination = (self.target_projectile.x, self.target_projectile.y)
+        dx, dy = self.destination[0]-owner.x, self.destination[1]-owner.y
+        distance = math.hypot(dx, dy) or 1
+        self.direction = (dx/distance, dy/distance)
+        self.angle = math.degrees(math.atan2(-self.direction[1], self.direction[0]))
+        owner.claus_dash_cooldown = 12
+        owner.projectile_dash_count += 1
+        self.knockback = 7 + owner.projectile_dash_count * 2
+        self.trail = []
+        self.shared_hits = set()
+        self.state, self.timer = "dash", 24
+        owner.NoGravTimer = 2
+    def _consume_target(self):
+        p = self.target_projectile
+        if p is None:
+            return
+        if hasattr(p, "delete"):
+            p.delete()
+        else:
+            hb = getattr(p, "hitbox", None)
+            if hb is not None:
+                hb.delete()
+            if p in projectiles:
+                projectiles.remove(p)
+        if p in projectiles:
+            projectiles.remove(p)
+        self.target_projectile = None
+    def update(self, targets):
+        o = self.owner
+        if self.finished:
+            return
+        if self.state == "dash":
+            dx, dy = self.direction
+            old_x, old_y = o.x, o.y
+            o.x += dx * self.SPEED
+            o.y += dy * self.SPEED
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 2
+            if level.touching(o):
+                o.x, o.y = old_x, old_y
+                self._consume_target()
+                self.state, self.timer = "trail", self.TRAIL_FRAMES
+            else:
+                hb = self.add_hitbox(Hitbox(o, 58, 34, (0, 0), damage=5,
+                    kbx=self.knockback, kby=self.knockback, angle=self.angle,
+                    stun=13, colour=claus_colour(o)))
+                hb.already_hit = self.shared_hits
+                hb.set_active(True)
+                hb.place(o.x, o.y, 1)
+                hb.check(targets, 1)
+                self.trail.append([hb, 0])
+                self.timer -= 1
+                tx, ty = self.destination
+                if math.hypot(tx-o.x, ty-o.y) <= self.SPEED or self.timer <= 0:
+                    o.go_to(tx, ty)
+                    self._consume_target()
+                    self.state, self.timer = "trail", self.TRAIL_FRAMES
+        elif self.state == "trail":
+            for entry in self.trail[:]:
+                hb, age = entry
+                hb.check(targets, 1)
+                entry[1] += 1
+                if entry[1] >= self.TRAIL_FRAMES:
+                    hb.set_active(False)
+                    self.trail.remove(entry)
+            self.timer -= 1
+            if self.timer <= 0:
+                o.NoGravTimer = 0
+                self.end(recovery=5)
+    def cancel(self):
+        self.owner.NoGravTimer = 0
+        super().cancel()
+
+
 class ClausSleighRide(Move):
     """Short steerable flight in the sleigh. Recharges when Claus lands."""
 
     def __init__(self, owner, colour):
         super().__init__(owner)
         self.timer = 115
+        owner.projectile_dash_count = 0
         self.visual = Zone(owner.x, owner.y, 72, 30, colour)
         self.visual.visible = True
         owner.x_velocity = owner.y_velocity = 0
@@ -10153,6 +10241,8 @@ class MrClaus(Player):
         self.storm_timer = self.storm_spawn_timer = 0
         self.storm_waves_remaining = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.claus_dash_cooldown = 0
+        self.projectile_dash_count = 0
         self.used_sleigh = False
         self.present = None
         self.captive = None
@@ -10208,7 +10298,10 @@ class MrClaus(Player):
         super().handle_movement(currentLevel)
         if self.coyote_time == COYOTE_TIME and not was_grounded:
             self.used_sleigh = False
+            self.projectile_dash_count = 0
 
+        if self.claus_dash_cooldown > 0:
+            self.claus_dash_cooldown -= 1
         if self.cannon_timer > 0:
             self.cannon_timer -= 1
         if self.cannon_cooldown > 0:
@@ -10350,6 +10443,9 @@ class MrClaus(Player):
         self.cannon_shots += 1
         self.cannon_timer = 8
 
+    def start_snowstorm(self):
+        self.start_attack(CasinoSnowstorm(self))
+
     def up_light(self):
         self.start_attack(ClausHatCombo(self, claus_colour(self)))
 
@@ -10413,10 +10509,11 @@ class MrClaus(Player):
         return True
 
     def side_heavy(self):
-        if self.captive is not None:
-            self.throw_captive()
+        if self.claus_dash_cooldown > 0:
             return
-        self.start_attack(ClausSackGrab(self, claus_colour(self)))
+        move = ClausProjectileDash(self)
+        if not move.finished:
+            self.start_attack(move)
 
     def down_heavy(self):
         if self.present is not None and self.present in projectiles:
@@ -10484,6 +10581,8 @@ CHARACTERS = {
     "Godhunter": Godhunter,
     "Mr Claus": MrClaus,
 }
+
+Casino.BORROW_FROM = Casino.BORROW_FROM + (Slice, Godhunter, MrClaus)
 
 # ==========================================================
 # RESPAWNING + CAMERA
