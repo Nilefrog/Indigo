@@ -157,7 +157,7 @@ class Explosive:
         if self.age > self.MAX_AGE:
             self.fizzle()
             return
-        portal_transit(self, old_x, old_y, lambda x, y: not level.is_solid(x, y))
+        portal_transit(self, old_x, old_y, lambda x, y: not _game.level.is_solid(x, y))
         self.box.go_to(self.x, self.y)
         self.zone.x, self.zone.y = self.x, self.y
         for t in [p for p in _game.players if p is not self.owner]:
@@ -193,7 +193,7 @@ class Bomb(Explosive):
         half = self.size / 2
         self.vy = min(self.vy + 0.4, 14)
         nx = self.x + self.vx
-        if level.is_solid(nx + math.copysign(half, self.vx), self.y):
+        if _game.level.is_solid(nx + math.copysign(half, self.vx), self.y):
             self.vx = -self.vx * 0.5  # bounced off a wall (counts as a bounce)
             self.bounce()
             if self.done:
@@ -201,10 +201,10 @@ class Bomb(Explosive):
         else:
             self.x = nx
         ny = self.y + self.vy
-        if self.vy > 0 and level.is_solid(self.x, ny + half):
+        if self.vy > 0 and _game.level.is_solid(self.x, ny + half):
             self.vy = -max(5, self.vy * 0.55)  # bounced off the floor
             self.bounce()
-        elif self.vy < 0 and level.is_solid(self.x, ny - half):
+        elif self.vy < 0 and _game.level.is_solid(self.x, ny - half):
             self.vy = 0  # bonked its head: just stops rising
         else:
             self.y = ny
@@ -226,7 +226,7 @@ class Shell(Explosive):
 
     def step(self):
         self.x += self.vx
-        if level.is_solid(self.x, self.y):
+        if _game.level.is_solid(self.x, self.y):
             self.fizzle()
         elif self.age % 4 == 0:
             Particles.burst(
@@ -270,7 +270,7 @@ class DroppedBomb(Explosive):
     def step(self):
         self.vy = min(self.vy + 0.5, 16)
         self.y += self.vy
-        if level.is_solid(self.x, self.y + self.size / 2):
+        if _game.level.is_solid(self.x, self.y + self.size / 2):
             self.detonate()
 
     def explode(self):
@@ -664,7 +664,7 @@ class Bombhead(Player):
         self,
     ):  # down + heavy: a bomb falls in from the top of the screen, in front of him
         def fire(owner):
-            x = max(40, min(level.width - 40, owner.x + 80 * owner.facing))
+            x = max(40, min(_game.level.width - 40, owner.x + 80 * owner.facing))
             top = Stage.camera.y - Screen.height / 2 - 20
             owner.effects.append(DroppedBomb(owner, x, top))
 
