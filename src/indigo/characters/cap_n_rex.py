@@ -2,6 +2,7 @@ import math
 
 from indigo.Controls import PLAYER_COLOURS
 from indigo.GameSnake import Particles, Box, Screen, Text, Stage
+import indigo.game.game as _game
 from indigo.game.combat.hitbox import Hitbox, _NoReflect
 from indigo.game.combat.move import Move
 from indigo.game.combat.attack import Attack
@@ -272,7 +273,7 @@ class Barrel:
 
         if self._buried():
             self._fell_off(destroyed=True)
-        elif level.touching(self.box, "Z"):
+        elif _game.level.touching(self.box, "Z"):
             self._fell_off()
         self._update_health_bar()
 
@@ -290,12 +291,12 @@ class Barrel:
             self.mode = "slam"
 
         b.x += self.vx
-        if level.touching(b):
+        if _game.level.touching(b):
             b.x = old_x
             self.vx = -self.vx * 0.3
         b.y += self.vy
         landed = False
-        if level.touching(b):
+        if _game.level.touching(b):
             b.y = old_y
             landed = self.vy > 0
             self.vy = 0
@@ -325,7 +326,7 @@ class Barrel:
             (r.right - 2, r.bottom - 2),
             r.center,
         ]
-        return all(level.is_solid(x, y) for x, y in points)
+        return all(_game.level.is_solid(x, y) for x, y in points)
 
     def _fell_off(self, destroyed=False):
         if destroyed:  # a little puff of splinters where it was
