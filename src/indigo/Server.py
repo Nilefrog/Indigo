@@ -1,8 +1,8 @@
 """
 Server.py  -  a dedicated Platform Fighter lobby server. Needs NO pygame and NO game files, only Network.py.
 
-    python Server.py              (port 7777)
-    python Server.py 9000         (another port)
+    uv run python -m indigo.Server       (port 7777)
+    uv run python -m indigo.Server 9000  (another port)
 
 Put it on a VPS / always-on PC, open that TCP port in its firewall, and give players "your.server.address".
 They choose  Online > Join a Server  and type the address. Anyone can create lobbies on it.
