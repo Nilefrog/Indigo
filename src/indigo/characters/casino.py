@@ -533,6 +533,10 @@ class Casino(Player):
             currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
         )
         self.coins = 0  # the coin meter (0 - 3)
+        self.up_specials = 2
+        self.was_grounded = self.coyote_time == COYOTE_TIME
+        # Cleaning Lady's borrowed up special is once per time off the floor.
+        self.used_up_special = False
         self.effects = []
         self.hud_tick = 0
         self.tick = 0
@@ -610,6 +614,7 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self.portal_cd = [0, 0]
         self.deny_timer = 0
+        self.used_up_special = False
 
     def _borrowed_moves(self):
         g = self.coyote_time == COYOTE_TIME
@@ -779,6 +784,18 @@ class Casino(Player):
         if self._portals is not None:
             self._portals.clear()
         super().reset_state()
+        self.up_specials = 2
+        self.was_grounded = self.coyote_time == COYOTE_TIME
+        self.used_up_special = False
+
+    def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
+        super().handle_movement(currentLevel)
+        grounded = self.coyote_time == COYOTE_TIME
+        if grounded and not was_grounded:
+            self.up_specials = 2
+            self.used_up_special = False
+        self.was_grounded = grounded
 
     def should_die(self):
         return (
@@ -930,6 +947,9 @@ class Casino(Player):
     def coin_dash(
         self,
     ):  # up + heavy: delayed, aimable dash with a trail (see CasinoDash)
+        if self.up_specials <= 0:
+            return
+        self.up_specials -= 1
         self.start_attack(CasinoDash(self))
 
     # ---------------- LIGHT ----------------

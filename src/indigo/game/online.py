@@ -116,12 +116,12 @@ def state_hash():
 
 
 def forfeit(slot, name):
-    """Somebody left the _game.match: they are out, and if only one fighter is left that fighter wins."""
+    """Somebody left the match: they are out, and if only one fighter is left that fighter wins."""
     player = next((p for p in _game.players if p.slot == slot), None)
     if player is None or _game.match.finishing:
         return
     player.stats.stocks = 0
-    _game.ui.feed.add(f"{name} left the _game.match", (255, 110, 110))
+    _game.ui.feed.add(f"{name} left the match", (255, 110, 110))
     _game.eliminate(player)
     _game.match.out_counter += 1
     if len(_game.players) == 1:
@@ -151,7 +151,7 @@ def wait_for_bundle(client, frame, waiting):
 
 
 async def run_online_match(client, delay, names):
-    """Plays one online _game.match. Returns (outcome, MatchResult or None). Outcome: done / left / lost / desync / quit."""
+    """Plays one online match. Returns (outcome, MatchResult or None). Outcome: done / left / lost / desync / quit."""
     global _online_pending_pressed, _online_pending_escape
 
     _online_pending_pressed = 0
@@ -166,7 +166,7 @@ async def run_online_match(client, delay, names):
     _game.update_ui(0)
     await ms.countdown(lambda: _game.update_ui(0))
     waiting = Text(
-        "Waiting for other _game.players...", Screen.width / 2, 110, 34, "white", outline=3
+        "Waiting for other players...", Screen.width / 2, 110, 34, "white", outline=3
     )
     waiting.hide()
     leave_armed = 0
@@ -185,7 +185,7 @@ async def run_online_match(client, delay, names):
                     return "left", None
                 leave_armed = 240
                 _game.ui.banner.show(
-                    "Press ESC again to leave the _game.match", 150, (255, 120, 120)
+                    "Press ESC again to leave the match", 150, (255, 120, 120)
                 )
             if leave_armed:
                 leave_armed -= 1
@@ -226,7 +226,7 @@ async def run_online_match(client, delay, names):
 
 
 async def play_online_match(client, payload):
-    """Called by the online lobby when the host starts a _game.match. Returns True if this player wants a rematch."""
+    """Called by the online lobby when the host starts a match. Returns True if this player wants a rematch."""
     online_rules = ms.Rules()
     online_rules.load(payload["rules"])
     entries = [

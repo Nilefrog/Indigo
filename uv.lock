@@ -1,6 +1,13 @@
 version = 1
 revision = 5
 requires-python = ">=3.13"
+resolution-markers = [
+    "sys_platform != 'win32'",
+    "sys_platform == 'win32'",
+]
+required-markers = [
+    "platform_machine == 'AMD64' and sys_platform == 'win32'",
+]
 
 [[package]]
 name = "colorama"
@@ -16,7 +23,8 @@ name = "indigo"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "miniupnpc" },
+    { name = "miniupnpc", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
+    { name = "miniupnpc", version = "2.3.5", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "pygame" },
     { name = "pyrefly" },
     { name = "qrcode" },
@@ -24,7 +32,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "miniupnpc", specifier = ">=2.3.5" },
+    { name = "miniupnpc", specifier = ">=2.3.3" },
     { name = "pygame", specifier = ">=2.6.1" },
     { name = "pyrefly", specifier = ">=0.60.0" },
     { name = "qrcode", specifier = ">=8.2" },
@@ -32,8 +40,24 @@ requires-dist = [
 
 [[package]]
 name = "miniupnpc"
+version = "2.3.3"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "sys_platform == 'win32'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/73/8f/4d7964914386dcd82da566e04af9a8744d2025e2d68fa37689d5c4e152cf/miniupnpc-2.3.3.tar.gz", hash = "sha256:ee5e957df828d2fa1cc364e60c583d10439110888f086c9182071c96a374b2ad", size = 79010, upload-time = "2025-05-26T23:01:39.214Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/57/62/9376b83824805dbf4102ecc1ff52fd88f1b2c5f4a0b464601face50f4512/miniupnpc-2.3.3-cp313-cp313-win32.whl", hash = "sha256:19e01f00cdcf63d98b19b75756ebc199dffe69bf33e55828241dbebeb385f61b", size = 213140, upload-time = "2025-05-26T23:16:25.667Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/48/dee5063f100313737e089f71ebeec4617996ae808a21ba5e8e2c406f75df/miniupnpc-2.3.3-cp313-cp313-win_amd64.whl", hash = "sha256:53f7f1aae294754db13e7f109c34137d6c00640597aa66f66d4ca57aae1b12b9", size = 214603, upload-time = "2025-05-26T23:21:12.467Z" },
+]
+
+[[package]]
+name = "miniupnpc"
 version = "2.3.5"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "sys_platform != 'win32'",
+]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/11/77/ef6e50e2220a3cf1a5f9f79b86e3b2ea696bc36120750312332567abf1a2/miniupnpc-2.3.5-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:7dc797bc0596de58955289e2cc9a8151b7272fd96fa2248f559ff134541effad", size = 29271, upload-time = "2026-11-16T22:18:42.794Z" },
     { url = "https://files.pythonhosted.org/packages/01/ea/61a5313bbc7fb50a69d9dfbc46d36427a17dccc429301f0e77eb8ca84c26/miniupnpc-2.3.5-cp313-cp313-macosx_15_0_universal2.whl", hash = "sha256:34ce579fb9a78a1515fcd30b4e8fd82eb5421458c8becc712eaf943f97cc608d", size = 35005, upload-time = "2026-11-16T22:18:43.742Z" },

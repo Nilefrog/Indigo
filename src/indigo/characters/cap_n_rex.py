@@ -9,7 +9,7 @@ from indigo.game.player import Player, COYOTE_TIME
 from indigo.game.combat.projectile import Projectile, projectiles
 
 BARREL_RESPAWN_SECONDS = (
-    5  # how long the barrel takes to fall back in after it leaves the stage
+    8  # how long until it falls back in after destruction / leaving the stage
 )
 
 
@@ -114,12 +114,26 @@ class Barrel:
         self.jump_locked = False  # jumped while being carried: can't jump again until it has been thrown
         self.up_locked = False  # caught it with the up special: can't up-special again until it has been thrown
         self.slam_big = False
+        self.health = 3
         self.respawn_timer = 0
         self.timer_text = None
         self.waves = []
+        self.health_bar_back = Box(
+            34,
+            6,
+            "black",
+            x,
+            y - 23,
+            alpha=190,
+            border=1,
+            border_colour="black",
+            radius=2,
+            fixed=False,
+        )
+        self.health_bar_fill = Box(28, 3, (100, 225, 135), x, y - 23, fixed=False)
         # contact damage while it's flying around. projectile=self means a parry bounces the barrel back instead of stunning Rex
         self.hit_jump = Hitbox(
-            owner, 30, 34, (0, 0), damage=1, kbx=2, kby=3, angle=80, stun=4
+            owner, 30, 34, (0, 0), damage=1, kbx=2, kby=18, angle=90, stun=15
         )
         self.hit_throw = Hitbox(
             owner, 32, 36, (0, 0), damage=8, kbx=9, kby=7, angle=30, stun=14
@@ -132,6 +146,19 @@ class Barrel:
 
     def rect(self):
         return self.box._hitbox_rect()
+
+    def _update_health_bar(self):
+        visible = self.respawn_timer <= 0 and self.health > 0
+        self.health_bar_back.visible = visible
+        self.health_bar_fill.visible = visible
+        if not visible:
+            return
+        x = self.box.x
+        y = self.box.y - self.H / 2 - 8
+        self.health_bar_back.go_to(x, y)
+        width = 28 * self.health / 3
+        self.health_bar_fill.width = max(1, width)
+        self.health_bar_fill.go_to(x - 14 + width / 2, y)
 
     def can_grab(self):
         return (
@@ -192,9 +219,14 @@ class Barrel:
     def make_wave(self, big):
         self.waves.append(Shockwave(self.owner, self.box.x, self.box.y, big))
 
-    def reflect(self, parrier):  # its hit was parried: it just bounces back, harmless
+    def reflect(self, parrier):  # each parry damages the barrel; the third destroys it
+        self.health -= 1
+        if self.health <= 0:
+            self._fell_off(destroyed=True)
+            return
         self.dir = -self.dir
         self.vx, self.vy, self.mode = 6 * self.dir, -6, "idle"
+        self._update_health_bar()
 
     def _throw_connected(
         self, target
@@ -219,6 +251,7 @@ class Barrel:
         ):  # the Ship moves it around (but if that drags it fully into the ground, it's destroyed)
             if self._buried():
                 self._fell_off(destroyed=True)
+            self._update_health_bar()
             return
         if self.held:
             self.box.go_to(o.x, o.y - 30)
@@ -226,6 +259,7 @@ class Barrel:
             self.grounded = False
             self.hit_jump.set_active(False)
             self.hit_throw.set_active(False)
+            self._update_health_bar()
             return
 
         self._physics()
@@ -240,6 +274,7 @@ class Barrel:
             self._fell_off(destroyed=True)
         elif level.touching(self.box, "Z"):
             self._fell_off()
+        self._update_health_bar()
 
     def _physics(self):
         b = self.box
@@ -306,6 +341,8 @@ class Barrel:
             )
         self.respawn_timer = BARREL_RESPAWN_SECONDS * Screen.fps
         self.box.visible = False
+        self.health_bar_back.visible = False
+        self.health_bar_fill.visible = False
         self.vx = self.vy = 0
         self.mode = "idle"
         self.grounded = False
@@ -335,11 +372,15 @@ class Barrel:
                 self.spawn[0], max(48, Stage.camera.y - Screen.height / 2 + 10)
             )  # from the top of the screen
             self.box.visible = True
+            self.health = 3
             self.vx = self.vy = 0
             self.mode = "idle"
+            self._update_health_bar()
 
     def delete(self):
         self.box.delete()
+        self.health_bar_back.delete()
+        self.health_bar_fill.delete()
         self.hit_jump.delete()
         self.hit_throw.delete()
         for wave in self.waves:
@@ -410,6 +451,7 @@ class Ship:
         self.vis.go_to(p.x + lead, p.y)
         if self.barrel is not None:
             self.barrel.box.go_to(p.x + lead, p.y - 45)
+            self.barrel._update_health_bar()
             if (
                 p.x - Stage.camera.x
             ) * p.facing >= 0:  # reached the middle of the screen: the barrel gets off
@@ -442,6 +484,8 @@ class RexLunge(Move):
             if b.rect().colliderect(reach):
                 b.grab()
                 self.picked = True
+                if hasattr(o, "ship_cooldown"):
+                    o.ship_cooldown = 0
                 o.x_velocity = 0
                 self.frame = max(
                     self.frame, self.STARTUP + self.LUNGE
@@ -538,6 +582,8 @@ class BarrelDash(Move):
                 ):  # made it: catch the barrel
                     b.grab()
                     b.up_locked = True
+                    if hasattr(o, "ship_cooldown"):
+                        o.ship_cooldown = 0
                 self.state, self.timer = "recovery", 8
             else:
                 o.x_velocity = dx / dist * 18
@@ -589,6 +635,8 @@ class CaptnRex(Player):
     title = "Cap'n Rex"
     blurb = "Cutlass, tentacles, and a trusty barrel he throws, rides and slams."
 
+    SHIP_COOLDOWN = 300  # five seconds after launching the ship
+
     def __init__(
         self,
         currentLevel,
@@ -609,8 +657,14 @@ class CaptnRex(Player):
         bx, by = spots[0] if spots else (self.x, self.y)
         self.barrel = Barrel(self, bx, by)
         self.effects = []  # ships in the air
+        self.ship_cooldown = 0
 
     # ---------------- passive: the barrel ----------------
+
+    def handle_movement(self, currentLevel):
+        if self.ship_cooldown > 0:
+            self.ship_cooldown -= 1
+        return super().handle_movement(currentLevel)
 
     def update_attack(self, targets):
         super().update_attack(targets)
@@ -626,6 +680,7 @@ class CaptnRex(Player):
 
     def reset_state(self):
         super().reset_state()
+        self.ship_cooldown = 0
         self.barrel.drop()
 
     def cleanup(self):
@@ -705,7 +760,19 @@ class CaptnRex(Player):
             else:
                 self.barrel_jump()
         else:
-            if down:
+            if self.barrel.held:
+                # While carrying it, each light direction gives the barrel a different throw.
+                if down:
+                    self.throw_barrel(0, 12)  # straight down
+                elif up:
+                    self.throw_barrel(0, -13)  # straight up
+                elif side:
+                    self.throw_barrel(13 * self.facing, -5)  # normal forward throw
+                else:
+                    self.throw_barrel(
+                        7 * self.facing, -2
+                    )  # a short, gentle forward toss
+            elif down:
                 if grounded:
                     self.tentacles()
                 else:
@@ -713,18 +780,11 @@ class CaptnRex(Player):
             elif up:
                 self.cutlass_up()
             elif side:
-                # Side light: a blade wave, unless he's carrying the barrel, then he throws it that way instead
-                if self.barrel.held:
-                    self.throw_barrel()
-                else:
-                    self.blade_wave()
+                self.blade_wave()
             else:
-                # Neutral light: riposte if someone nearby was just parried. Otherwise throw the barrel if he has it, else lunge for it
+                # Neutral light: riposte if someone nearby was just parried, otherwise lunge for the barrel.
                 if not self.try_riposte(targets):
-                    if self.barrel.held:
-                        self.throw_barrel()
-                    else:
-                        self.lunge_grab()
+                    self.lunge_grab()
 
     # ---------------- HEAVY (all about the barrel) ----------------
 
@@ -809,6 +869,8 @@ class CaptnRex(Player):
     def ship(
         self,
     ):  # side + heavy: a ship crosses the screen at Rex's height. Holding the barrel? It rides along
+        if getattr(self, "ship_cooldown", 0) > 0:
+            return
         direction, y, b = (
             self.facing,
             self.y,
@@ -819,6 +881,8 @@ class CaptnRex(Player):
             aboard = b if b.held else None
             if aboard:
                 aboard.release(0, 0, "ship")
+            if isinstance(owner, CaptnRex):
+                owner.ship_cooldown = CaptnRex.SHIP_COOLDOWN
             owner.effects.append(Ship(owner, y, direction, aboard))
 
         self.start_attack(
@@ -847,11 +911,15 @@ class CaptnRex(Player):
         self.start_attack(RexLunge(self))
 
     def throw_barrel(
-        self,
-    ):  # neutral or side + light while carrying the barrel: throw it the way he's facing (side input turns him that way first)
+        self, vx=None, vy=None
+    ):  # directional light while carrying the barrel; no arguments keeps the normal throw for borrowed moves
         def fire(owner):
             if owner.barrel.held:
-                owner.barrel.throw(owner.facing)
+                if vx is None or vy is None:
+                    owner.barrel.throw(owner.facing)
+                else:
+                    owner.barrel.box.go_to(owner.x + 18 * owner.facing, owner.y - 8)
+                    owner.barrel.release(vx, vy, "thrown", owner.facing)
 
         self.start_attack(
             Attack(

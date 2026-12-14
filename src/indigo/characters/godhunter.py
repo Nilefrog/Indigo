@@ -79,6 +79,7 @@ class GodhunterTeleportDive(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "steer", 38
+        self.steer_age = 0
         self.hitbox = self.add_hitbox(
             Hitbox(
                 owner, 64, 92, (0, 35), damage=10, kbx=10, kby=17, angle=-88, stun=20
@@ -94,7 +95,10 @@ class GodhunterTeleportDive(Move):
         if self.state == "steer":
             o.NoGravTimer = 2
             o.y_velocity = 0
-            o.x_velocity = -7 if o.held("left") else 7 if o.held("right") else 0
+            o.x_velocity = -10 if o.held("left") else 10 if o.held("right") else 0
+            self.steer_age += 1
+            if self.steer_age > 1 and o.pressed("heavy"):
+                self.timer = 0
             self.timer -= 1
             if self.timer <= 0:
                 self.state, self.timer = "dive", 90
@@ -129,7 +133,7 @@ class GodhunterSideCharge(Move):
         self.timer = 0
         self.distance = 0
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 78, 42, (38, 0), damage=9, kbx=14, kby=5, angle=12, stun=18)
+            Hitbox(owner, 78, 42, (38, 0), damage=9, kbx=17, kby=6, angle=12, stun=18)
         )
         self.hitbox.set_active(True)
         owner.x_velocity = 0
@@ -161,16 +165,24 @@ class GodhunterDownHeavy(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.state, self.timer = "rise", 12
+        self.state, self.timer = "windup", 6
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 116, 48, (0, 20), damage=11, kbx=15, kby=8, angle=8, stun=20)
         )
-        owner.y_velocity = -15
-        owner.NoGravTimer = 14
+        owner.x_velocity = owner.y_velocity = 0
+        owner.NoGravTimer = 2
 
     def update(self, targets):
         o = self.owner
-        if self.state == "rise":
+        if self.state == "windup":
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "rise", 12
+                o.y_velocity = -15
+                o.NoGravTimer = 2
+        elif self.state == "rise":
             o.y_velocity = -15
             o.NoGravTimer = 2
             self.timer -= 1

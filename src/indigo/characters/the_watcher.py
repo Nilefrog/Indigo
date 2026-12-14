@@ -190,7 +190,7 @@ class SpikeTentacle(Move):
             self.anchor = floor if floor is not None else owner.y + 13
             self.hitbox = self.add_hitbox(
                 Hitbox(
-                    owner, 22, 20, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20
+                    owner, 32, 24, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20
                 )
             )
         else:
@@ -198,7 +198,7 @@ class SpikeTentacle(Move):
             self.anchor = owner.y - 55
             self.hitbox = self.add_hitbox(
                 Hitbox(
-                    owner, 20, 20, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18
+                    owner, 30, 24, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18
                 )
             )
         self.total_frames = self.startup + self.active + self.recovery
@@ -217,7 +217,7 @@ class SpikeTentacle(Move):
                 gravity=0.05,
             )
         if 0 <= age < self.active:
-            height = min(100, 30 + 18 * age)  # it grows out
+            height = min(220, 36 + 30 * age)  # much taller tentacle reach
             self.hitbox.set_active(True)
             self.hitbox.zone.height = height
             self.hitbox.zone.x = self.x
@@ -335,7 +335,7 @@ class TentacleBall:
             fixed=False,
         )
         self.body = Hitbox(
-            owner, 18, 18, (0, 0), damage=3, kbx=5, kby=4, angle=25, stun=8
+            owner, 18, 18, (0, 0), damage=3, kbx=8, kby=7, angle=25, stun=8
         )
         self.body.projectile = (
             _NoReflect()
@@ -344,10 +344,10 @@ class TentacleBall:
         shared = set()  # one victim, one tentacle hit
         self.arms = []  # (hitbox, direction x, direction y, facing used for knockback)
         for (dx, dy), face, angle, kbx, kby in [
-            ((1, 0), 1, 25, 9, 7),
-            ((-1, 0), -1, 25, 9, 7),
-            ((0, -1), 1, 90, 3, 11),
-            ((0, 1), 1, -80, 3, 10),
+            ((1, 0), 1, 25, 13, 9),
+            ((-1, 0), -1, 25, 13, 9),
+            ((0, -1), 1, 90, 4, 14),
+            ((0, 1), 1, -80, 4, 13),
         ]:
             hb = Hitbox(
                 owner,

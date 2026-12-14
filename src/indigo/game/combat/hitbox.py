@@ -185,8 +185,13 @@ class Hitbox:  # Damaging Hitboxes
 
         target.on_hit()  # cancels whatever the victim was doing (first, it releases the move's lock)
         knockback_scale = getattr(self.owner, "knockback_power", 1.0)
-        target.x_velocity = vx * self.kbx * scale * knockback_scale
-        target.y_velocity = vy * self.kby * scale * knockback_scale
+        knockback_resistance = getattr(target, "knockback_resistance", 1.0)
+        target.x_velocity = (
+            vx * self.kbx * scale * knockback_scale * knockback_resistance
+        )
+        target.y_velocity = (
+            vy * self.kby * scale * knockback_scale * knockback_resistance
+        )
         target.actionableTimer = self.stun
         target.NoGravTimer = 0
 

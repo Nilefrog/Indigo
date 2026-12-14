@@ -16,16 +16,13 @@ def claus_colour(owner):
 
 
 class ClausSnowSpike:
-    """Small snow spikes fall onto airborne foes and rise beneath grounded foes."""
+    """A snow projectile that falls vertically from a random point above the stage."""
 
-    def __init__(self, owner, target, colour):
-        self.owner, self.target, self.colour = owner, target, colour
-        self.grounded = target.coyote_time == COYOTE_TIME
-        self.x = target.x + sim_rng.randint(-18, 18)
-        self.y = (
-            target.y + 38 if self.grounded else Stage.camera.y - Screen.height / 2 - 24
-        )
-        self.timer = 90
+    def __init__(self, owner, x, y, colour, speed):
+        self.owner, self.colour = owner, colour
+        self.x, self.y = x, y
+        self.speed = speed
+        self.timer = 120
         self.hitbox = Hitbox(
             owner,
             22,
@@ -33,8 +30,8 @@ class ClausSnowSpike:
             (0, 0),
             damage=3,
             kbx=4,
-            kby=7,
-            angle=90 if self.grounded else -90,
+            kby=9,
+            angle=-90,
             stun=11,
             colour=colour,
         )
@@ -42,9 +39,7 @@ class ClausSnowSpike:
         self.hitbox.projectile = self
 
     def update(self, targets, tilemap):
-        if self.grounded and self.target in _game.players:
-            self.x = self.target.x
-        self.y += -9 if self.grounded else 9
+        self.y += self.speed
         self.hitbox.place(self.x, self.y, 1)
         if self.hitbox.check(targets, 1):
             Particles.burst(
@@ -58,23 +53,19 @@ class ClausSnowSpike:
                 gravity=0.1,
             )
             self.delete()
-            if self in projectiles:
-                projectiles.remove(self)
             return
         self.timer -= 1
-        if self.timer <= 0:
+        if self.timer <= 0 or self.y > Stage.camera.y + Screen.height / 2 + 50:
             self.delete()
-            if self in projectiles:
-                projectiles.remove(self)
 
     def reflect(self, parrier):
         self.owner = parrier
         self.hitbox.owner = parrier
-        self.target = None
-        self.grounded = not self.grounded
 
     def delete(self):
         self.hitbox.delete()
+        if self in projectiles:
+            projectiles.remove(self)
 
 
 class ClausSleighDrop:
@@ -437,6 +428,74 @@ class ClausHatCombo(Move):
             self.end(recovery=8)
 
 
+class ClausSleighProjectile:
+    """A launched sleigh that flies forward and can hit an opponent once."""
+
+    def __init__(self, owner, x, y, direction, colour):
+        self.owner = owner
+        self.x, self.y = x, y
+        self.vx = 18 * direction
+        self.vy = -3
+        self.life = 48
+        self.done = False
+        self.box = Box(
+            68,
+            26,
+            (135, 95, 55),
+            x,
+            y,
+            border=3,
+            border_colour=colour,
+            radius=7,
+            fixed=False,
+        )
+        self.hitbox = Hitbox(
+            owner,
+            72,
+            34,
+            (0, 0),
+            damage=9,
+            kbx=15,
+            kby=8,
+            angle=18,
+            stun=18,
+            colour=colour,
+        )
+        self.hitbox.projectile = self
+        self.hitbox.set_active(True)
+        projectiles.append(self)
+
+    def update(self, targets, tilemap):
+        if self.done:
+            return
+        self.x += self.vx
+        self.y += self.vy
+        self.vy = min(self.vy + 0.12, 5)
+        self.life -= 1
+        self.box.go_to(self.x, self.y)
+        direction = 1 if self.vx >= 0 else -1
+        self.hitbox.place(self.x, self.y, direction)
+        hit = self.hitbox.check(targets, direction)
+        blocked = tilemap.is_solid(self.x + 34 * direction, self.y)
+        if hit or blocked or self.life <= 0:
+            self.delete()
+
+    def reflect(self, parrier):
+        self.owner = parrier
+        self.hitbox.owner = parrier
+        self.hitbox.already_hit = {parrier}
+        self.vx = -self.vx
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        self.hitbox.delete()
+        self.box.delete()
+        if self in projectiles:
+            projectiles.remove(self)
+
+
 class ClausSleighRide(Move):
     """Short steerable flight in the sleigh. Recharges when Claus lands."""
 
@@ -450,6 +509,28 @@ class ClausSleighRide(Move):
 
     def update(self, targets):
         o = self.owner
+        if o.pressed("jump"):
+            direction = -1 if o.held("left") else 1 if o.held("right") else self.facing
+            ClausSleighProjectile(
+                o, o.x + 24 * direction, o.y + 4, direction, claus_colour(o)
+            )
+            o.x_velocity = 2 * direction
+            o.y_velocity = -4
+            o.NoGravTimer = 0
+            self.end(recovery=10)
+            return
+
+        # A captive can be thrown out of the sleigh; doing so ends the ride immediately.
+        if (
+            o.captive is not None
+            and o.pressed("heavy")
+            and (o.held("left") or o.held("right"))
+        ):
+            o.throw_captive()
+            o.NoGravTimer = 12
+            self.end(recovery=12)
+            return
+
         old_x, old_y = o.x, o.y
         dx = int(o.held("right")) - int(o.held("left"))
         dy = int(o.held("down")) - int(o.held("up"))
@@ -562,7 +643,9 @@ class MrClaus(Player):
 
     SNOW_CHARGE_MAX = 10
     STORM_DURATION = 360
-    STORM_INTERVAL = 17
+    STORM_WAVES = 5
+    SNOW_PROJECTILES_PER_WAVE = 8
+    STORM_INTERVAL = STORM_DURATION // STORM_WAVES
 
     def __init__(
         self,
@@ -582,6 +665,7 @@ class MrClaus(Player):
         )
         self.snow_charge = 0
         self.storm_timer = self.storm_spawn_timer = 0
+        self.storm_waves_remaining = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
         self.used_sleigh = False
         self.present = None
@@ -619,6 +703,7 @@ class MrClaus(Player):
             self.snow_charge = 0
             self.storm_timer = self.STORM_DURATION
             self.storm_spawn_timer = 1
+            self.storm_waves_remaining = self.STORM_WAVES
             Particles.burst(
                 self.x,
                 self.y,
@@ -650,16 +735,23 @@ class MrClaus(Player):
         if self.storm_timer > 0:
             self.storm_timer -= 1
             self.storm_spawn_timer -= 1
-            targets = _game.others(self)
-            if self.storm_spawn_timer <= 0 and targets:
-                target = sim_rng.choice(targets)
-                projectiles.append(ClausSnowSpike(self, target, claus_colour(self)))
+            if self.storm_spawn_timer <= 0 and self.storm_waves_remaining > 0:
+                top = Stage.camera.y - Screen.height / 2 - 24
+                for _ in range(self.SNOW_PROJECTILES_PER_WAVE):
+                    x = Stage.camera.x + sim_rng.randint(
+                        -Screen.width // 2 + 16, Screen.width // 2 - 16
+                    )
+                    y = top - sim_rng.randint(0, 150)
+                    speed = sim_rng.randint(8, 12)
+                    projectiles.append(
+                        ClausSnowSpike(self, x, y, claus_colour(self), speed)
+                    )
+                self.storm_waves_remaining -= 1
                 self.storm_spawn_timer = self.STORM_INTERVAL
                 Particles.burst(
-                    Stage.camera.x
-                    + sim_rng.randint(-Screen.width // 2, Screen.width // 2),
+                    Stage.camera.x,
                     Stage.camera.y - Screen.height / 2 + 8,
-                    count=2,
+                    count=12,
                     colour=claus_colour(self),
                     speed=(1, 3),
                     life=(12, 24),
@@ -680,13 +772,19 @@ class MrClaus(Player):
 
     def stop_storm(self):
         self.storm_timer = self.storm_spawn_timer = 0
+        self.storm_waves_remaining = 0
         for proj in projectiles[:]:
             if isinstance(proj, ClausSnowSpike) and proj.owner is self:
                 proj.delete()
-                projectiles.remove(proj)
+
+    def stop_sleigh_projectiles(self):
+        for proj in projectiles[:]:
+            if isinstance(proj, ClausSleighProjectile) and proj.owner is self:
+                proj.delete()
 
     def reset_state(self):
         self.stop_storm()
+        self.stop_sleigh_projectiles()
         if self.captive is not None and isinstance(
             self.captive.current_attack, ClausSackCapture
         ):
@@ -705,6 +803,7 @@ class MrClaus(Player):
 
     def cleanup(self):
         self.stop_storm()
+        self.stop_sleigh_projectiles()
         if self.captive is not None and isinstance(
             self.captive.current_attack, ClausSackCapture
         ):
@@ -793,7 +892,7 @@ class MrClaus(Player):
             )
 
         self.start_attack(
-            Attack(self, 60, 42, (32, 0), 3, 4, 8, 5, 8, 6, 18, 11, on_fire=fire)
+            Attack(self, 60, 42, (32, 0), 3, 4, 8, 5, 12, 6, 12, 11, on_fire=fire)
         )
 
     def down_light(self):
@@ -810,13 +909,25 @@ class MrClaus(Player):
         self.used_sleigh = True
         self.start_attack(ClausSleighRide(self, claus_colour(self)))
 
+    def throw_captive(self):
+        if self.captive is None:
+            return False
+        capture = self.captive.current_attack
+        if not isinstance(capture, ClausSackCapture):
+            self.captive = None
+            return False
+        capture.release(True)
+        if self.coyote_time != COYOTE_TIME:
+            self.x_velocity = self.y_velocity = 0
+            self.NoGravTimer = 12
+            self.actionableTimer = max(self.actionableTimer, 12)
+            self.actionable = False
+        return True
+
     def side_heavy(self):
         if self.captive is not None:
-            capture = self.captive.current_attack
-            if isinstance(capture, ClausSackCapture):
-                capture.release(True)
-                return
-            self.captive = None
+            self.throw_captive()
+            return
         self.start_attack(ClausSackGrab(self, claus_colour(self)))
 
     def down_heavy(self):
