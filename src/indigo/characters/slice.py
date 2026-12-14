@@ -726,24 +726,20 @@ class Slice(Player):
         self.slice_charge = 0
         if grounded:
 
-            def release_wave(owner):
-                owner.effects.append(SliceGroundWave(owner))
-
             self.start_attack(
                 Attack(
                     self,
-                    1,
-                    1,
-                    (0, 0),
+                    width=220,
+                    height=150,
+                    offset=(0, -105),
                     startup=5,
-                    active=0,
+                    active=8,
                     recovery=22,
-                    damage=0,
-                    knockbackx=0,
-                    knockbacky=0,
-                    angle=0,
-                    stun=0,
-                    on_fire=release_wave,
+                    damage=19,
+                    knockbackx=16,
+                    knockbacky=52,
+                    angle=90,
+                    stun=26,
                 )
             )
         else:
@@ -851,15 +847,15 @@ class Slice(Player):
         self.start_attack(
             Attack(
                 self,
-                width=58,
-                height=72,
-                offset=(20, -38),
+                width=76,
+                height=24,
+                offset=(30, 14),
                 startup=2,
                 active=6,
                 recovery=10,
                 damage=6,
                 knockbackx=9,
-                knockbacky=14,
+                knockbacky=18,
                 angle=82,
                 stun=13,
                 on_fire=lunge,
