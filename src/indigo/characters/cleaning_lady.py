@@ -68,6 +68,9 @@ class PoleGrapple(Move):
         o = self.owner
 
         if self.state == "startup":
+            # Hold position while the pole is being prepared.
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 2
             self.timer -= 1
             if self.timer <= 0:
                 pole = Hitbox(
@@ -86,12 +89,12 @@ class PoleGrapple(Move):
                 self.state = "flight"
 
         elif self.state == "flight":
+            # Don't let gravity or leftover momentum carry her offstage during the cast.
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 2
             if self.target is not None:
-                self.state, self.timer = "pull", 22
-            elif (
-                self.projectile not in projectiles
-            ):  # it flew off without hitting anyone
-                # A miss still gives Cleaning Lady a small upward pull toward the pole's tip.
+                self.state, self.timer = "pull", 28
+            elif self.projectile not in projectiles:
                 self.state, self.timer = "miss_pull", 14
 
         elif self.state == "miss_pull":
@@ -99,28 +102,34 @@ class PoleGrapple(Move):
             dx = self.projectile.x - o.x
             dy = self.projectile.y - o.y
             dist = math.hypot(dx, dy) or 1
-            if dist < 10 or self.timer <= 0:
-                o.x_velocity *= 0.35
-                o.y_velocity = min(o.y_velocity, -3)
+            if dist < 12 or self.timer <= 0:
+                o.x_velocity *= 0.25
+                o.y_velocity = min(o.y_velocity, -4)
                 self.end(recovery=0)
             else:
-                o.x_velocity = dx / dist * 13
-                o.y_velocity = dy / dist * 17
+                speed = min(8.5, dist)
+                o.x_velocity = dx / dist * speed
+                o.y_velocity = dy / dist * speed
                 o.NoGravTimer = 2
 
         elif self.state == "pull":
             self.timer -= 1
             dx, dy = self.target.x - o.x, self.target.y - o.y
             dist = math.hypot(dx, dy) or 1
-            if dist < 8 or self.timer <= 0:
+            if dist < 18:
                 o.x = self.target.x
                 o.y = self.target.y
-                o.x_velocity *= 0.3
-                o.y_velocity = 0
+                o.x_velocity *= 0.25
+                o.y_velocity *= 0.25
+                self.state, self.timer = "recovery", 10
+            elif self.timer <= 0:
+                # Never snap to a distant target: that can pull her straight past the blast zone.
+                o.x_velocity *= 0.2
+                o.y_velocity *= 0.2
                 self.state, self.timer = "recovery", 10
             else:
-                o.x_velocity = dx / dist * 16
-                o.y_velocity = dy / dist * 16
+                o.x_velocity = dx / dist * 10
+                o.y_velocity = dy / dist * 10
                 o.NoGravTimer = 2
 
         elif self.state == "recovery":
@@ -161,6 +170,7 @@ class CleaningLady(Player):
             0  # flashes the bar when you try to empty a bag that isn't full
         )
         self.hud_tick = 0
+        self.used_up_special = False
 
     # ---------------- passive: the trash bag ----------------
 
@@ -171,15 +181,20 @@ class CleaningLady(Player):
             )
 
     def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
         if self.no_trash_timer > 0:
             self.no_trash_timer -= 1
         if self.deny_timer > 0:
             self.deny_timer -= 1
-        return super().handle_movement(currentLevel)
+        super().handle_movement(currentLevel)
+        grounded = self.coyote_time == COYOTE_TIME
+        if grounded and not was_grounded:
+            self.used_up_special = False
 
     def reset_state(self):
         super().reset_state()
         self.trash = 0
+        self.used_up_special = False
 
     def make_hud(self, x, y):
         self.bar_left = x - self.BAR_WIDTH / 2
@@ -325,7 +340,10 @@ class CleaningLady(Player):
 
     def pole_grapple(
         self,
-    ):  # up + heavy: throw a pole upward, get pulled to whoever it hits
+    ):  # up + heavy: once per time between touching the floor
+        if self.used_up_special:
+            return
+        self.used_up_special = True
         self.start_attack(PoleGrapple(self))
 
     def trash_bag(
@@ -463,20 +481,28 @@ class CleaningLady(Player):
             )
         )
 
-    def stick_down(self):  # down + light (in the air): a stick thrust straight down
+    def stick_down(
+        self,
+    ):  # down + light (in the air): a downward pogo that restores her jumps on hit
+        def bounce(owner):
+            owner.y_velocity = -13
+            owner.NoGravTimer = 0
+            owner.jump_charges = owner.max_jump_charges
+
         self.start_attack(
             Attack(
                 self,
-                width=12,
-                height=90,
-                offset=(0, 57),
-                startup=7,
-                active=6,
-                recovery=12,
-                damage=6,
+                width=16,
+                height=96,
+                offset=(0, 58),
+                startup=6,
+                active=7,
+                recovery=10,
+                damage=7,
                 knockbackx=3,
-                knockbacky=10,
-                angle=-75,
-                stun=12,
+                knockbacky=20,
+                angle=-88,
+                stun=15,
+                on_connect=bounce,
             )
         )

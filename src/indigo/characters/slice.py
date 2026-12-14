@@ -1,8 +1,12 @@
 import math
 
+import pygame
+
 from indigo import MatchSystem as ms
 from indigo.Controls import PLAYER_COLOURS
 from indigo.GameSnake import Particles, Box, Text
+from indigo.characters.the_watcher import floor_below
+import indigo.game.game as _game
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
 from indigo.game.combat.attack import Attack
@@ -459,6 +463,92 @@ class SliceOrbitDash(Move):
         super().cancel()
 
 
+class SliceGroundWave:
+    """A low blade wave that follows the floor and erupts upward when an opponent is above it."""
+
+    SPEED = 11
+    LIFE = 70
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.facing = owner.facing
+        self.x = owner.x + 24 * self.facing
+        self.life = self.LIFE
+        self.done = False
+        self.floor_y = floor_below(self.x, owner.y + 12, limit=100)
+        if self.floor_y is None:
+            self.done = True
+            self.visual = None
+            self.hitbox = None
+            return
+        self.y = self.floor_y - 8
+        self.visual = Box(
+            48,
+            14,
+            (150, 205, 255),
+            self.x,
+            self.y,
+            border=2,
+            border_colour=(235, 245, 255),
+            radius=7,
+            fixed=False,
+        )
+        self.hitbox = Hitbox(
+            owner,
+            54,
+            100,
+            (0, -48),
+            damage=10,
+            kbx=11,
+            kby=16,
+            angle=74,
+            stun=18,
+            colour=(150, 205, 255),
+        )
+        self.hitbox.set_active(False)
+
+    def update(self, targets):
+        if self.done:
+            return
+        next_x = self.x + self.SPEED * self.facing
+        next_floor = floor_below(next_x, self.floor_y + 4, limit=90)
+        # A missing floor means the wave reached a ledge. A wall also stops it.
+        if (
+            next_floor is None
+            or _game.level.is_solid(next_x, next_floor - 24)
+            or abs(next_floor - self.floor_y) > _game.level.tile_size
+        ):
+            self.delete()
+            return
+        self.x, self.floor_y = next_x, next_floor
+        self.y = self.floor_y - 8
+        self.visual.go_to(self.x, self.y)
+
+        trigger = pygame.Rect(round(self.x - 36), round(self.floor_y - 112), 72, 110)
+        above = any(target._hitbox_rect().colliderect(trigger) for target in targets)
+        self.hitbox.set_active(above)
+        if above:
+            self.hitbox.place(self.x, self.floor_y - 8, self.facing)
+            if self.hitbox.check(targets, self.facing):
+                self.delete()
+                return
+
+        self.life -= 1
+        if self.life <= 0:
+            self.delete()
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+        if self.hitbox is not None:
+            self.hitbox.delete()
+            self.hitbox = None
+
+
 class Slice(Player):
     sprite_name = "player"  # placeholder until Slice's character art is added
     preview = "player"
@@ -558,8 +648,10 @@ class Slice(Player):
         self.hud_tick += 1
         grounded = self.coyote_time == COYOTE_TIME
         full = self.slice_charge >= self.CHARGE_MAX
+        ready = self.slice_charge >= (self.CHARGE_MAX if grounded else 2)
         shape = 0 if grounded else self.BAR_SIZE / 2
         for i, segment in enumerate(self.meter_segments):
+            segment.visible = grounded or i < 2
             segment.radius = shape
             if self.deny_timer > 0:
                 segment.colour = (235, 65, 65)
@@ -570,7 +662,7 @@ class Slice(Player):
             else:
                 segment.colour = (105, 105, 105)
                 segment.alpha = 100
-        self.meter_label.text = "DOWN B READY" if full else "DOWN B"
+        self.meter_label.text = "DOWN B READY" if ready else "DOWN B"
 
     # ---------------- input ----------------
 
@@ -627,25 +719,31 @@ class Slice(Player):
         self.start_attack(SliceUpHeavy(self))
 
     def slice_down_b(self, grounded):
-        if self.slice_charge < self.CHARGE_MAX:
+        required = self.CHARGE_MAX if grounded else 2
+        if self.slice_charge < required:
             self.deny_timer = 20
             return
         self.slice_charge = 0
         if grounded:
+
+            def release_wave(owner):
+                owner.effects.append(SliceGroundWave(owner))
+
             self.start_attack(
                 Attack(
                     self,
-                    width=112,
-                    height=245,
-                    offset=(0, -130),
-                    startup=9,
-                    active=6,
-                    recovery=24,
-                    damage=18,
-                    knockbackx=11,
-                    knockbacky=44,
-                    angle=90,
-                    stun=24,
+                    1,
+                    1,
+                    (0, 0),
+                    startup=5,
+                    active=0,
+                    recovery=22,
+                    damage=0,
+                    knockbackx=0,
+                    knockbacky=0,
+                    angle=0,
+                    stun=0,
+                    on_fire=release_wave,
                 )
             )
         else:
@@ -747,7 +845,26 @@ class Slice(Player):
         )
 
     def ground_stab(self):
-        self.start_attack(SliceGroundStab(self))
+        def lunge(owner):
+            owner.x_velocity = 9 * owner.facing
+
+        self.start_attack(
+            Attack(
+                self,
+                width=58,
+                height=72,
+                offset=(20, -38),
+                startup=2,
+                active=6,
+                recovery=10,
+                damage=6,
+                knockbackx=9,
+                knockbacky=14,
+                angle=82,
+                stun=13,
+                on_fire=lunge,
+            )
+        )
 
     def dive_slice(self):
         def bounce(owner):
