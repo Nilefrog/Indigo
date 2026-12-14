@@ -1026,8 +1026,12 @@ class Casino(Player):
             cls, name, kwargs = pool[sim_rng.randrange(len(pool))]
             if name == "self_destruct":
                 self._fuse_blast()
+            elif cls is MrClaus and name == "start_snowstorm":
+                if not getattr(cls, name)(self, **kwargs):
+                    continue
+                return
             elif cls is MrClaus and name in {
-                "start_snowstorm", "cannon", "down_light", "down_heavy", "christmas_tree"
+                "cannon", "down_light", "down_heavy", "christmas_tree"
             }:
                 getattr(cls, name)(self, **kwargs)
                 return
