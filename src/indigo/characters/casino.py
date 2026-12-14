@@ -560,6 +560,20 @@ class Casino(Player):
         self.pain = 0
         self.heal_left = SION_HEAL_BUDGET
         self.rises = SION_MAX_RISES
+        self.slice_charge = Slice.CHARGE_MAX
+        self.slice_up_heavy_used = False
+        self.used_side_special = False
+        self.hits_taken = 0
+        self.snow_charge = 0
+        self.storm_timer = self.storm_spawn_timer = 0
+        self.storm_waves_remaining = 0
+        self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.used_sleigh = False
+        self.claus_dash_chain = 0
+        self.claus_dash_cooldown = 0
+        self.present = None
+        self.captive = None
+        self.buff_timer = 0
         self._barrel = None  # Rex's barrel and Watcher's portals only exist once one of their moves has been borrowed
         self._portals = None
 
@@ -621,6 +635,12 @@ class Casino(Player):
         self.portal_cd = [0, 0]
         self.deny_timer = 0
         self.used_up_special = False
+        self.slice_charge = Slice.CHARGE_MAX
+        self.slice_up_heavy_used = False
+        self.used_side_special = False
+        self.hits_taken = 0
+        self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.claus_dash_cooldown = 0
 
     def _borrowed_moves(self):
         g = self.coyote_time == COYOTE_TIME
@@ -798,6 +818,13 @@ class Casino(Player):
         self.clear_orbs()  # (Angellica's) orbs that haven't fired pop when he's hit
 
     def reset_state(self):
+        self.stop_storm()
+        self.stop_sleigh_projectiles()
+        if self.present is not None:
+            self.present.delete()
+            if self.present in projectiles:
+                projectiles.remove(self.present)
+        self.present = self.captive = None
         self.vanished = False
         self.coins = 0
         self.special_ammo = Ven.MAX_AMMO
@@ -814,6 +841,18 @@ class Casino(Player):
         self.pain = 0
         self.heal_left = SION_HEAL_BUDGET
         self.rises = SION_MAX_RISES
+        self.slice_charge = Slice.CHARGE_MAX
+        self.slice_up_heavy_used = False
+        self.used_side_special = False
+        self.hits_taken = 0
+        self.snow_charge = 0
+        self.storm_timer = self.storm_spawn_timer = 0
+        self.storm_waves_remaining = 0
+        self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+        self.used_sleigh = False
+        self.claus_dash_chain = 0
+        self.claus_dash_cooldown = 0
+        self.buff_timer = 0
         self.max_jump_charges = 1  # before super(), which refills jumps up to this
         self.clear_orbs()
         if self._barrel is not None:
@@ -832,7 +871,34 @@ class Casino(Player):
         if grounded and not was_grounded:
             self.up_specials = 2
             self.used_up_special = False
+            self.used_side_special = False
+            self.slice_charge = 0
+            self.slice_up_heavy_used = False
+            self.used_sleigh = False
+            self.claus_dash_chain = 0
         self.was_grounded = grounded
+        if self.claus_dash_cooldown > 0:
+            self.claus_dash_cooldown -= 1
+        if self.cannon_timer > 0:
+            self.cannon_timer -= 1
+        if self.cannon_cooldown > 0:
+            self.cannon_cooldown -= 1
+        if self.buff_timer > 0:
+            self.buff_timer -= 1
+        if self.storm_timer > 0:
+            self.storm_timer -= 1
+            self.storm_spawn_timer -= 1
+            if self.storm_spawn_timer <= 0 and self.storm_waves_remaining > 0:
+                top = Stage.camera.y - Screen.height / 2 - 24
+                for _ in range(MrClaus.SNOW_PROJECTILES_PER_WAVE):
+                    x = Stage.camera.x + sim_rng.randint(-Screen.width // 2 + 16, Screen.width // 2 - 16)
+                    y = top - sim_rng.randint(0, 150)
+                    speed = sim_rng.randint(8, 12)
+                    projectiles.append(ClausSnowSpike(self, x, y, claus_colour(self), speed))
+                self.storm_waves_remaining -= 1
+                self.storm_spawn_timer = MrClaus.STORM_INTERVAL
+            if self.storm_timer == 0:
+                self.storm_waves_remaining = 0
 
     def should_die(self):
         return (
@@ -852,6 +918,13 @@ class Casino(Player):
                 self.effects.remove(effect)
 
     def cleanup(self):
+        self.stop_storm()
+        self.stop_sleigh_projectiles()
+        if self.present is not None:
+            self.present.delete()
+            if self.present in projectiles:
+                projectiles.remove(self.present)
+        self.present = self.captive = None
         for effect in self.effects:
             effect.delete()
         self.effects.clear()
@@ -953,6 +1026,11 @@ class Casino(Player):
             cls, name, kwargs = pool[sim_rng.randrange(len(pool))]
             if name == "self_destruct":
                 self._fuse_blast()
+            elif cls is MrClaus and name in {
+                "start_snowstorm", "cannon", "down_light", "down_heavy", "christmas_tree"
+            }:
+                getattr(cls, name)(self, **kwargs)
+                return
             else:
                 getattr(cls, name)(self, **kwargs)
             if self.current_attack is not None:
