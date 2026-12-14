@@ -551,6 +551,79 @@ class ClausSleighRide(Move):
         super().cancel()
 
 
+
+class ClausProjectileDash(Move):
+    """Dash to a hostile projectile, consume it, and leave a short damaging trail."""
+
+    def __init__(self, owner, target):
+        super().__init__(owner)
+        self.target = target
+        self.state, self.timer = "dash", 30
+        self.chain = owner.claus_dash_chain + 1
+        self.hit_targets = set()
+        self.trails = []
+        self.reached_target = False
+
+    def _add_trail(self, targets, dx, dy):
+        angle = math.degrees(math.atan2(-dy, dx))
+        knockback = 7 + self.chain * 2
+        hb = self.add_hitbox(
+            Hitbox(
+                self.owner, 58, 34, (0, 0), damage=4,
+                kbx=knockback, kby=knockback, angle=angle, stun=10,
+                colour=claus_colour(self.owner),
+            )
+        )
+        hb.set_active(True)
+        hb.already_hit = self.hit_targets
+        self.trails.append([hb, self.owner.x, self.owner.y, 9])
+
+    def _tick_trails(self, targets):
+        for trail in self.trails[:]:
+            hb, x, y, life = trail
+            hb.place(x, y, 1)
+            hb.check(targets, 1)
+            trail[3] -= 1
+            if trail[3] <= 0:
+                hb.set_active(False)
+                self.trails.remove(trail)
+
+    def _consume_target(self):
+        target = self.target
+        if hasattr(target, 'delete'):
+            target.delete()
+        elif hasattr(target, 'hitbox'):
+            target.hitbox.delete()
+        if target in projectiles:
+            projectiles.remove(target)
+
+    def update(self, targets):
+        o = self.owner
+        if self.state == "dash":
+            if self.target not in projectiles or getattr(self.target, 'owner', None) is o:
+                self.state, self.timer = "recovery", 4
+            else:
+                dx = self.target.x - o.x
+                dy = self.target.y - o.y
+                distance = math.hypot(dx, dy) or 1
+                o.x_velocity = dx / distance * 18
+                o.y_velocity = dy / distance * 18
+                o.NoGravTimer = 2
+                self._add_trail(targets, dx, dy)
+                self.timer -= 1
+                if distance <= 28:
+                    self._consume_target()
+                    o.claus_dash_chain = self.chain
+                    self.reached_target = True
+                    self.state, self.timer = "recovery", 9
+                elif self.timer <= 0:
+                    self.state, self.timer = "recovery", 4
+        self._tick_trails(targets)
+        if self.state == "recovery":
+            self.timer -= 1
+            if self.timer <= 0:
+                self.end(recovery=4)
+
 class ClausSackCapture(Move):
     """Carries an opponent in the sack until Claus throws them or the timer expires."""
 
@@ -668,6 +741,8 @@ class MrClaus(Player):
         self.storm_waves_remaining = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
         self.used_sleigh = False
+        self.claus_dash_chain = 0
+        self.claus_dash_cooldown = 0
         self.present = None
         self.captive = None
         self.buff_timer = 0
@@ -717,11 +792,29 @@ class MrClaus(Player):
             )
             _game.ui.feed.add("A snowstorm is rolling in!", claus_colour(self))
 
+
+    def start_snowstorm(self):
+        if self.storm_timer > 0:
+            return False
+        self.snow_charge = 0
+        self.storm_timer = self.STORM_DURATION
+        self.storm_spawn_timer = 1
+        self.storm_waves_remaining = self.STORM_WAVES
+        Particles.burst(
+            self.x, self.y, count=36, colour=claus_colour(self),
+            speed=(2, 8), life=(20, 42), size=(2, 5), gravity=-0.03, drag=0.97,
+        )
+        _game.ui.feed.add('A snowstorm is rolling in!', claus_colour(self))
+        return True
+
     def handle_movement(self, currentLevel):
         was_grounded = self.coyote_time == COYOTE_TIME
         super().handle_movement(currentLevel)
         if self.coyote_time == COYOTE_TIME and not was_grounded:
             self.used_sleigh = False
+            self.claus_dash_chain = 0
+        if self.claus_dash_cooldown > 0:
+            self.claus_dash_cooldown -= 1
 
         if self.cannon_timer > 0:
             self.cannon_timer -= 1
@@ -798,6 +891,8 @@ class MrClaus(Player):
         self.snow_charge = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
         self.used_sleigh = False
+        self.claus_dash_chain = 0
+        self.claus_dash_cooldown = 0
         self.buff_timer = 0
         self.power = self.knockback_power = 1.0
 
@@ -907,6 +1002,7 @@ class MrClaus(Player):
 
     def up_heavy(self):
         self.used_sleigh = True
+        self.claus_dash_chain = 0
         self.start_attack(ClausSleighRide(self, claus_colour(self)))
 
     def throw_captive(self):
@@ -925,10 +1021,17 @@ class MrClaus(Player):
         return True
 
     def side_heavy(self):
-        if self.captive is not None:
-            self.throw_captive()
+        if self.claus_dash_cooldown > 0:
             return
-        self.start_attack(ClausSackGrab(self, claus_colour(self)))
+        target = min(
+            (p for p in projectiles if getattr(p, 'owner', None) is not self and hasattr(p, 'x') and hasattr(p, 'y')),
+            key=lambda p: math.hypot(p.x - self.x, p.y - self.y),
+            default=None,
+        )
+        if target is None:
+            return
+        self.claus_dash_cooldown = 12
+        self.start_attack(ClausProjectileDash(self, target))
 
     def down_heavy(self):
         if self.present is not None and self.present in projectiles:
