@@ -591,7 +591,7 @@ class Casino(Player):
     @property
     def barrel(self):  # Rex's barrel, made the first time a barrel move is borrowed
         if self._barrel is None:
-            spots = level.find("b")
+            spots = _game.level.find("b")
             bx, by = spots[0] if spots else (self.x, self.y)
             self._barrel = Barrel(self, bx, by)
         return self._barrel
