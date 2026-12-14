@@ -10007,6 +10007,8 @@ class ClausProjectileDash(Move):
     TRAIL_FRAMES = 9
     def __init__(self, owner):
         super().__init__(owner)
+        self.chain_counted = False
+        self.reached_target = False
         candidates = [p for p in projectiles
             if getattr(p, "owner", None) is not owner
             and hasattr(p, "x") and hasattr(p, "y")
