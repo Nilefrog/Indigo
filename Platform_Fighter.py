@@ -7891,6 +7891,13 @@ class Casino(Player):
         grounded = self.coyote_time == COYOTE_TIME
         if grounded and not was_grounded:
             self.up_specials = 2
+            self.slice_up_heavy_used = False
+            self.used_up_special = False
+            self.used_side_special = False
+            self.used_sleigh = False
+            self.projectile_dash_count = 0
+        if self.claus_dash_cooldown > 0:
+            self.claus_dash_cooldown -= 1
         self.was_grounded = grounded
 
     def should_die(self):
@@ -10039,7 +10046,8 @@ class ClausProjectileDash(Move):
             o.NoGravTimer = 2
             if level.touching(o):
                 o.x, o.y = old_x, old_y
-                self._consume_target()
+                o.projectile_dash_count = max(0, o.projectile_dash_count - 1)
+                self.target_projectile = None
                 self.state, self.timer = "trail", self.TRAIL_FRAMES
             else:
                 hb = self.add_hitbox(Hitbox(o, 58, 34, (0, 0), damage=5,
@@ -10052,9 +10060,13 @@ class ClausProjectileDash(Move):
                 self.trail.append([hb, 0])
                 self.timer -= 1
                 tx, ty = self.destination
-                if math.hypot(tx-o.x, ty-o.y) <= self.SPEED or self.timer <= 0:
+                if math.hypot(tx-o.x, ty-o.y) <= self.SPEED:
                     o.go_to(tx, ty)
                     self._consume_target()
+                    self.state, self.timer = "trail", self.TRAIL_FRAMES
+                elif self.timer <= 0:
+                    o.projectile_dash_count = max(0, o.projectile_dash_count - 1)
+                    self.target_projectile = None
                     self.state, self.timer = "trail", self.TRAIL_FRAMES
         elif self.state == "trail":
             for entry in self.trail[:]:
