@@ -235,7 +235,7 @@ class SpikeTentacle(Move):
 class TentacleBarrage(Move):
     """side + light: after a long wind-up, three tentacles lash out horizontally, one above the other."""
 
-    START, ACTIVE, TOTAL = 18, 8, 42
+    START, ACTIVE, TOTAL = 8, 8, 32
     ROWS = (-22, 0, 22)
 
     def __init__(self, owner):
