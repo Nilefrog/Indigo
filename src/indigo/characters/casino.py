@@ -7,6 +7,9 @@ from indigo.characters.angelica import Angellica
 from indigo.characters.bombhead import Bombhead
 from indigo.characters.cap_n_rex import Barrel, CaptnRex
 from indigo.characters.cleaning_lady import CleaningLady
+from indigo.characters.godhunter import Godhunter
+from indigo.characters.slice import Slice
+from indigo.characters.mr_claus import ClausSnowSpike, MrClaus, claus_colour
 from indigo.characters.rend import Rend
 from indigo.characters.sion import (
     SION_HEAL_BUDGET,
@@ -23,7 +26,7 @@ from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile
 from indigo.game.player import COYOTE_TIME, Player
 from indigo.game.rng import sim_rng
-from indigo.GameSnake import Box, Particles, Screen, Sound, Text
+from indigo.GameSnake import Box, Particles, Screen, Sound, Stage, Text
 
 CASINO_COINS = 3  # coins on the meter
 CASINO_GOLD = (255, 205, 60)  # heads
@@ -571,6 +574,9 @@ class Casino(Player):
         Angellica,
         Watcher,
         Sion,
+        Slice,
+        Godhunter,
+        MrClaus,
     )
 
     def __getattr__(self, name):
@@ -633,7 +639,7 @@ class Casino(Player):
             (Rend, "consume", {}),
             (Rend, "frenzy_dive", {}),
             (Rend, "pierce", {"aerial": not g}),
-            (Rend, "throw_stone", {}),
+            (Rend, "grapple", {}),
             (Rend, "stab", {}),
             (Rend, "poke", {}),
             (Rend, "jab", {}),
@@ -696,6 +702,37 @@ class Casino(Player):
             (Sion, "upper_slice", {}),
             (Sion, "low_slice", {}),
             (Sion, "slash", {}),
+            # Slice
+            (Slice, "orbit_dash", {}),
+            (Slice, "crosscut", {}),
+            (Slice, "slice_up_heavy", {}),
+            (Slice, "slice_down_b", {"grounded": g}),
+            (Slice, "knife", {}),
+            (Slice, "side_slash", {}),
+            (Slice, "rising_slash", {}),
+            (Slice, "ground_stab", {}),
+            (Slice, "dive_slice", {}),
+            # Godhunter
+            (Godhunter, "up_slash", {}),
+            (Godhunter, "side_slash", {}),
+            (Godhunter, "spike_burst", {}),
+            (Godhunter, "pull_shot", {}),
+            (Godhunter, "dive_slash", {}),
+            (Godhunter, "heavy_bolt", {}),
+            (Godhunter, "teleport_dive", {}),
+            (Godhunter, "side_charge", {}),
+            (Godhunter, "rising_cross", {}),
+            (Godhunter, "aerial_dive", {}),
+            # Mr Claus
+            (MrClaus, "start_snowstorm", {}),
+            (MrClaus, "cannon", {}),
+            (MrClaus, "up_light", {}),
+            (MrClaus, "side_light", {}),
+            (MrClaus, "down_light", {}),
+            (MrClaus, "up_heavy", {}),
+            (MrClaus, "side_heavy", {}),
+            (MrClaus, "down_heavy", {}),
+            (MrClaus, "christmas_tree", {}),
             # Casino's own other moves
             (Casino, "coin_throw", {}),
             (Casino, "wide_roll", {}),
