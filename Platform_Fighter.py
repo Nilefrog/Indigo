@@ -6259,9 +6259,8 @@ def pain_colour(amount):
 
 
 class PainTrade(Move):
-    """Neutral + heavy. A number floats above him: left / right changes it (hold to go faster), heavy again locks it in,
-    parry cancels. Positive = he takes that much damage and gains attack power. Negative = he heals (limited).
-    Being hit while choosing cancels it with nothing applied."""
+    """Neutral + heavy. A number floats above him: left / right changes it (hold to go faster), heavy again locks it in.
+    The amount can only be non-negative: Sion takes damage to gain attack power. Being hit or parrying cancels it."""
 
     TIMEOUT = 360  # frames before it cancels itself
 
@@ -6692,7 +6691,7 @@ class Sion(Player):
         return 1 + self.pain * SION_POWER_PER_PAIN
 
     def pain_limits(self):
-        """(lowest, highest) number he can pick: he can't heal more than he has damage / budget, or add more than fits in the bar."""
+        """Return the allowed non-negative Pain Trade range, capped by the remaining bar space."""
         return 0, int(SION_MAX_PAIN - self.pain)
 
     def apply_pain(self, amount):
