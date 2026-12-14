@@ -16,6 +16,7 @@ class BlastBouncer(Move):
         self.sprite_name = sprite_name
         self._player_sprite_state = None
         self.state, self.timer = "startup", 20
+        self.hold_frames = 0
         self.fall_frames = 0
         self.rise = self.add_hitbox(
             Hitbox(owner, 70, 150, (0, 75), damage=7, kbx=5, kby=25, angle=-90, stun=20)
@@ -56,6 +57,18 @@ class BlastBouncer(Move):
             self.owner.y_velocity = 0
             self.owner.x_velocity = 0
             if self.timer <= 0:
+                self.state, self.timer = "hold", 60
+
+        elif self.state == "hold":
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 2
+            if o.held("heavy") and self.timer > 0:
+                self.hold_frames += 1
+                self.rise.zone.height = 150 + self.hold_frames * 2
+                self.rise.offset = (0, 75 + self.hold_frames)
+                self.timer -= 1
+            else:
                 self.state, self.timer = "rise", 7
                 o.NoGravTimer = 12
                 o.y_velocity = -9
