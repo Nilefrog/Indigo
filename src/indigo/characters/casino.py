@@ -634,10 +634,7 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self.portal_cd = [0, 0]
         self.deny_timer = 0
-        self.used_up_special = False
         self.slice_charge = Slice.CHARGE_MAX
-        self.slice_up_heavy_used = False
-        self.used_side_special = False
         self.hits_taken = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
         self.claus_dash_cooldown = 0
