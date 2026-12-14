@@ -1,3 +1,6 @@
+import math
+import indigo.game.game as _game
+
 from indigo.Controls import PLAYER_COLOURS
 from indigo.GameSnake import Box
 from indigo.game.combat.hitbox import Hitbox
@@ -83,7 +86,7 @@ class Pierce(Move):
             self.state, self.timer = "startup", 10
         self.hitbox = self.add_hitbox(
             Hitbox(
-                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=10, angle=60, stun=14
+                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=20, angle=82, stun=14
             )
         )
 
@@ -113,6 +116,66 @@ class Pierce(Move):
         self.hitbox.place(o.x, o.y, self.facing)
         self.hitbox.check(targets, self.facing)
 
+
+
+class RendGrapple(Move):
+    """Hook upward and outward. Pull fighters to Rend, or pull Rend to a wall and launch upward."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state, self.timer = "throw", 24
+        self.hook_x, self.hook_y = owner.x, owner.y - 8
+        self.target = None
+        self.anchor = None
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 16, 16, (0, 0), damage=2, kbx=3, kby=3, angle=45, stun=6)
+        )
+        self.hitbox.on_hit = self._connected
+        self.hitbox.set_active(True)
+
+    def _connected(self, target):
+        self.target = target
+
+    def update(self, targets):
+        o = self.owner
+        if self.state == "throw":
+            self.timer -= 1
+            self.hook_x += 11 * self.facing
+            self.hook_y -= 8
+            self.hitbox.place(self.hook_x, self.hook_y, 1)
+            self.hitbox.check(targets, self.facing)
+            if self.target is not None:
+                self.state, self.timer = "pull_enemy", 36
+                self.hitbox.set_active(False)
+            elif _game.level.is_solid(self.hook_x, self.hook_y):
+                self.anchor = (self.hook_x - 11 * self.facing, self.hook_y + 8)
+                self.state, self.timer = "pull_self", 45
+                self.hitbox.set_active(False)
+            elif self.timer <= 0:
+                self.end(recovery=8)
+        elif self.state == "pull_enemy":
+            if self.target is None:
+                self.end(recovery=8)
+                return
+            dx, dy = o.x - self.target.x, o.y - self.target.y
+            distance = math.hypot(dx, dy) or 1
+            self.target.x_velocity = dx / distance * 15
+            self.target.y_velocity = dy / distance * 15
+            self.timer -= 1
+            if distance <= 32 or self.timer <= 0:
+                self.end(recovery=10)
+        elif self.state == "pull_self":
+            dx, dy = self.anchor[0] - o.x, self.anchor[1] - o.y
+            distance = math.hypot(dx, dy) or 1
+            o.x_velocity = dx / distance * 16
+            o.y_velocity = dy / distance * 16
+            o.NoGravTimer = 2
+            self.timer -= 1
+            if distance <= 28 or self.timer <= 0:
+                o.x_velocity *= 0.35
+                o.y_velocity = -14
+                o.NoGravTimer = 0
+                self.end(recovery=8)
 
 class Consume(Move):
     """Consume: stand still and charge power (capped). Press heavy again to STORE the charge, or get hit and it's lost.
@@ -256,7 +319,7 @@ class Rend(Player):
             elif up:
                 self.frenzy_dive()
             elif side:
-                self.throw_stone()
+                self.grapple()
             else:
                 self.consume()
         else:
@@ -285,6 +348,9 @@ class Rend(Player):
     def consume(self):
         # Charge stored? release it. Otherwise start charging.
         self.start_attack(Consume(self, release=self.stored_charge > 0))
+
+    def grapple(self):
+        self.start_attack(RendGrapple(self))
 
     def throw_stone(self):
         # Inverse knockback: victims are dragged TOWARDS Rend instead of away
@@ -362,7 +428,7 @@ class Rend(Player):
                 active=4,
                 recovery=8,
                 damage=5,
-                knockbackx=11,
+                knockbackx=13,
                 knockbacky=7,
                 angle=25,
                 stun=10,
