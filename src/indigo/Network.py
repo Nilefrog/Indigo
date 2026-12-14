@@ -467,7 +467,7 @@ class LobbyServer:
 
     def _pump(self, lobby):
         """Sends out every frame that now has everyone's buttons."""
-        match = game.match
+        match = lobby.match
         while match is not None:
             need = match.slots - match.gone
             row = match.inputs.get(match.next, {})
