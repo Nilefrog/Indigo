@@ -405,7 +405,7 @@ class Godhunter(Player):
         self.start_attack(Attack(self, 52, 86, (8, -42), 4, 5, 9, 6, 6, 12, 90, 12))
 
     def side_slash(self):
-        self.start_attack(Attack(self, 68, 38, (34, 0), 3, 4, 8, 5, 10, 6, 20, 10))
+        self.start_attack(Attack(self, 68, 38, (34, 0), 3, 4, 8, 5, 13, 6, 20, 10))
 
     def spike_burst(self):
         def fire(owner):
@@ -471,7 +471,7 @@ class Godhunter(Player):
 
         self.start_attack(
             Attack(
-                self, 58, 48, (0, 28), 3, 8, 10, 6, 7, 12, -82, 12, on_connect=bounce
+                self, 58, 48, (0, 28), 3, 8, 10, 6, 7, 12, 15, 12, on_connect=bounce
             )
         )
 
