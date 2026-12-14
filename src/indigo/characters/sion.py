@@ -25,7 +25,7 @@ SION_BLOOD = (170, 0, 50)  # the colour of his hitboxes
 
 
 def pain_colour(amount):
-    """White at 0 (and for healing), getting redder the more damage is being traded for."""
+    """White at 0, getting redder the more damage is being traded for power."""
     if amount <= 0:
         return (255, 255, 255)
     fade = 1 - min(1, amount / SION_MAX_PAIN)
@@ -34,7 +34,7 @@ def pain_colour(amount):
 
 class PainTrade(Move):
     """Neutral + heavy. A number floats above him: left / right changes it (hold to go faster), heavy again locks it in,
-    parry cancels. Positive = he takes that much damage and gains attack power. Negative = he heals (limited).
+    parry cancels. Positive = he takes that much damage and gains attack power. Zero makes no change.
     Being hit while choosing cancels it with nothing applied."""
 
     TIMEOUT = 360  # frames before it cancels itself
@@ -345,8 +345,8 @@ class SionChargedSlash(Move):
             if not o.held("light") or self.charge >= self.MAX_CHARGE:
                 fraction = self.charge / self.MAX_CHARGE
                 self.hitbox.damage = 7 + round(3 * fraction)
-                self.hitbox.kbx = 14 + 12 * fraction
-                self.hitbox.kby = 20 + 5 * fraction
+                self.hitbox.kbx = 9 + 7 * fraction
+                self.hitbox.kby = 13 + 4 * fraction
                 self.phase = "active"
                 self.timer = self.ACTIVE_FRAMES
                 self.hitbox.set_active(True)
@@ -499,7 +499,7 @@ class Sion(Player):
         return 1 + self.pain * SION_POWER_PER_PAIN
 
     def pain_limits(self):
-        """(lowest, highest) number he can pick: he can't heal more than he has damage / budget, or add more than fits in the bar."""
+        """(lowest, highest) amount of damage he can trade for power, limited by the remaining meter."""
         return 0, int(SION_MAX_PAIN - self.pain)
 
     def apply_pain(self, amount):
