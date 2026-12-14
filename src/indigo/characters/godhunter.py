@@ -389,13 +389,9 @@ class Godhunter(Player):
                 else:
                     self.aerial_dive()
             elif up:
-                if not self.used_up_special:
-                    self.used_up_special = True
-                    self.teleport_dive()
+                self.teleport_dive()
             elif side:
-                if not self.used_side_special:
-                    self.used_side_special = True
-                    self.side_charge()
+                self.side_charge()
             else:
                 self.heavy_bolt()
 
@@ -498,9 +494,15 @@ class Godhunter(Player):
         )
 
     def teleport_dive(self):
+        if self.used_up_special:
+            return
+        self.used_up_special = True
         self.start_attack(GodhunterTeleportDive(self))
 
     def side_charge(self):
+        if self.used_side_special:
+            return
+        self.used_side_special = True
         self.start_attack(GodhunterSideCharge(self))
 
     def rising_cross(self):
