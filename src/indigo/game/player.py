@@ -128,6 +128,7 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
     def handle_movement(self, currentLevel: TileMap):
         old_y = self.y
         old_x = self.x
+        was_grounded = self.coyote_time > 0
 
         # Decrementing Movement Related Timers
         if self.jump_buffer > 0:
@@ -278,27 +279,34 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
             self.x = old_x
             self.x_velocity = 0
 
+        old_rect = self._hitbox_rect()
         self.y += self.y_velocity
+        new_rect = self._hitbox_rect()
         hit_drop_platform = None
-        # Down only drops through these platforms while airborne. If the player
-        # was grounded last frame, keep catching the platform even while down is held.
-        if self.y_velocity > 0 and (
-            not self.held("down") or self.coyote_time == COYOTE_TIME - 1
-        ):
-            # One-way platforms only catch a player falling onto their top surface.
-            rect = self._hitbox_rect()
-            old_bottom = rect.bottom - self.y_velocity
+
+        # Drop-through platforms are solid while grounded. Holding down only
+        # bypasses them if the player was already airborne before this frame.
+        if self.y_velocity > 0 and (not self.held("down") or was_grounded):
             tile_size = currentLevel.tile_size
-            first_col = max(0, rect.left // tile_size)
-            last_col = min(currentLevel.cols - 1, (rect.right - 1) // tile_size)
-            first_row = max(0, int(old_bottom // tile_size))
-            last_row = min(currentLevel.rows - 1, (rect.bottom - 1) // tile_size)
+            first_col = max(0, new_rect.left // tile_size)
+            last_col = min(currentLevel.cols - 1, (new_rect.right - 1) // tile_size)
+            first_row = max(0, old_rect.bottom // tile_size)
+            last_row = min(currentLevel.rows - 1, new_rect.bottom // tile_size)
+
             for row in range(first_row, last_row + 1):
                 for col in range(first_col, last_col + 1):
                     if currentLevel._cell(col, row) != "d":
                         continue
                     platform_top = row * tile_size
-                    if old_bottom <= platform_top < rect.bottom:
+                    horizontal_overlap = (
+                        new_rect.right > col * tile_size
+                        and new_rect.left < (col + 1) * tile_size
+                    )
+                    crossed_top = (
+                        old_rect.bottom <= platform_top
+                        and new_rect.bottom >= platform_top
+                    )
+                    if horizontal_overlap and crossed_top:
                         hit_drop_platform = platform_top
                         break
                 if hit_drop_platform is not None:
@@ -306,11 +314,12 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
 
         if currentLevel.touching(self) or hit_drop_platform is not None:
             self.coyote_time = COYOTE_TIME
-            self.y = (
-                hit_drop_platform - self._hitbox_rect().height / 2
-                if hit_drop_platform is not None
-                else old_y
-            )
+            if hit_drop_platform is not None:
+                # Preserve the hitbox's vertical offset from the sprite centre.
+                hitbox_bottom_offset = new_rect.bottom - self.y
+                self.y = hit_drop_platform - hitbox_bottom_offset
+            else:
+                self.y = old_y
             if not self.y_velocity < 0:
                 self.dash_charges = self.max_dash_charges
                 self.jump_charges = self.max_jump_charges
