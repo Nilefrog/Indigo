@@ -66,6 +66,7 @@ class _Rows:
         cx = Screen.width / 2
         self.count, self.width = count, width
         self.cursor_y = None
+        self.row_y = [top + i * spacing for i in range(count)]
         self.boxes = [
             Box(
                 width,
@@ -88,7 +89,7 @@ class _Rows:
         cx = Screen.width / 2
         lx, rx = cx - self.width / 2 + 24, cx + self.width / 2 - 24
         if selected is not None and 0 <= selected < len(rows):
-            target_y = self.boxes[selected].y
+            target_y = self.row_y[selected]
             if self.cursor_y is None:
                 self.cursor_y = target_y
             else:
