@@ -358,7 +358,7 @@ class Menu:
 # ==========================================================
 
 
-async def main_menu(settings, title="PLATFORM FIGHTER"):
+async def main_menu(settings, title="INDIGO"):
     items = [
         Item("Play", result="play"),
         Item("Training", result="training"),
@@ -951,7 +951,20 @@ async def character_select(
             old.delete()
             panel_art[slot] = None
         art = art_of(tile)
-        if art:
+        if tile == "Random":
+            # Give Random its own key-art-style placeholder instead of leaving
+            # the character preview area empty.
+            panel_art[slot] = make(
+                Text(
+                    "?",
+                    panel_positions[slot][0],
+                    panel_y[slot] + 25,
+                    150,
+                    GOLD,
+                    outline=6,
+                )
+            )
+        elif art:
             try:
                 panel_art[slot] = make(Sprite(art, panel_positions[slot][0], panel_y[slot] + 25, size=300))
                 panel_art[slot].fixed = True
