@@ -600,7 +600,7 @@ class ClausProjectileDash(Move):
     def update(self, targets):
         o = self.owner
         if self.state == "dash":
-            if self.target not in projectiles or getattr(self.target, 'owner', None) is o:
+            if self.target not in projectiles:
                 self.state, self.timer = "recovery", 4
             else:
                 dx = self.target.x - o.x
@@ -1026,7 +1026,7 @@ class MrClaus(Player):
         if self.claus_dash_cooldown > 0:
             return
         target = min(
-            (p for p in projectiles if getattr(p, 'owner', None) is not self and hasattr(p, 'x') and hasattr(p, 'y')),
+            (p for p in projectiles if hasattr(p, 'x') and hasattr(p, 'y')),
             key=lambda p: math.hypot(p.x - self.x, p.y - self.y),
             default=None,
         )
