@@ -706,7 +706,7 @@ class KillFeed:
     LIFE = 260
     LEFT = 14
     TOP = 18
-    EXIT_SPEED = 0.24
+    EXIT_SPEED = 0.06  # roughly 17 frames, so the slide-out is clearly visible
 
     def __init__(self):
         self.panel = Box(
