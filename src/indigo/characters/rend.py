@@ -125,8 +125,8 @@ class RendGrapple(Move):
         super().__init__(owner)
         self.state, self.timer = "throw", 42
         self.hook_x, self.hook_y = owner.x, owner.y - 8
-        self.hook_y_velocity = -8
-        self.hook_gravity = 0.45
+        self.hook_y_velocity = -15
+        self.hook_gravity = 0.5
         self.target = None
         self.anchor = None
         self.hitbox = self.add_hitbox(
@@ -143,7 +143,7 @@ class RendGrapple(Move):
         if self.state == "throw":
             self.timer -= 1
             old_hook_x, old_hook_y = self.hook_x, self.hook_y
-            self.hook_x += 11 * self.facing
+            self.hook_x += 6 * self.facing
             self.hook_y += self.hook_y_velocity
             self.hook_y_velocity += self.hook_gravity
             self.hitbox.place(self.hook_x, self.hook_y, 1)
@@ -171,8 +171,11 @@ class RendGrapple(Move):
         elif self.state == "pull_self":
             dx, dy = self.anchor[0] - o.x, self.anchor[1] - o.y
             distance = math.hypot(dx, dy) or 1
-            o.x_velocity = dx / distance * 16
-            o.y_velocity = dy / distance * 16
+            # Bias the pull strongly upward instead of pulling mostly horizontally.
+            pull_x, pull_y = dx * 0.4, dy * 1.5
+            pull_length = math.hypot(pull_x, pull_y) or 1
+            o.x_velocity = pull_x / pull_length * 16
+            o.y_velocity = pull_y / pull_length * 16
             o.NoGravTimer = 2
             self.timer -= 1
             if distance <= 28 or self.timer <= 0:
