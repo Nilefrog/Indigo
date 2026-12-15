@@ -280,7 +280,11 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
 
         self.y += self.y_velocity
         hit_drop_platform = None
-        if self.y_velocity > 0 and not self.held("down"):
+        # Down only drops through these platforms while airborne. If the player
+        # was grounded last frame, keep catching the platform even while down is held.
+        if self.y_velocity > 0 and (
+            not self.held("down") or self.coyote_time == COYOTE_TIME - 1
+        ):
             # One-way platforms only catch a player falling onto their top surface.
             rect = self._hitbox_rect()
             old_bottom = rect.bottom - self.y_velocity
