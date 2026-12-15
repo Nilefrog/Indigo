@@ -898,8 +898,6 @@ async def character_select(
 
     ready_box = make(Box(W * 0.72, 88, (24, 24, 38), W + W * 0.4, H / 2, alpha=245, border=4, border_colour=GREEN, radius=12))
     ready_text = make(Text("READY TO START  -  PRESS START", W + W * 0.4, H / 2, 34, GREEN, outline=2))
-    status = make(Text("", W / 2, H - 24, 18, GREY))
-
     joined = {}
 
     def free_slot():
@@ -1013,18 +1011,10 @@ async def character_select(
             ready_box.x += (W / 2 - ready_box.x) * 0.22
             ready_text.x = ready_box.x
             ready_box.visible = ready_text.visible = True
-            status.text = ""
-            status.colour = GREEN
         else:
             ready_box.x = W + W * 0.4
             ready_text.x = ready_box.x
             ready_box.visible = ready_text.visible = False
-            if len(joined) < min_players:
-                status.text = f"Join the game  -  {min_players - len(joined)} more player(s) needed"
-                status.colour = GREY
-            else:
-                status.text = "Lock in your fighter to continue"
-                status.colour = GOLD
 
     nav = Nav(settings, profiles=True)
     result, done = None, False
