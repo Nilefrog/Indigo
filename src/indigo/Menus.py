@@ -864,6 +864,9 @@ async def character_select(
     grid_left = (W - grid_w) / 2
     grid_top = max(125, (H - grid_h) / 2 - 8)
 
+    # Draw the centre backing before its buttons so it stays behind them.
+    make(Box(grid_w + 28, grid_h + 28, (18, 18, 28), W / 2, grid_top + grid_h / 2, alpha=190, border=3, border_colour=(75, 75, 95), radius=12))
+
     tile_boxes, tile_labels = [], []
     for i, tile in enumerate(tiles):
         x = grid_left + (i % cols) * (tile_w + gap_x) + tile_w / 2
@@ -892,15 +895,6 @@ async def character_select(
         panel_art.append(None)
         if ms.records.crown_slot == slot:
             make(ms.Crown(px - panel_w / 2 + 25, py - panel_h / 2 + 25, 30))
-
-    # A dark centre strip keeps the selectable fighters visually separate from the player panels.
-    make(Box(grid_w + 28, grid_h + 28, (18, 18, 28), W / 2, grid_top + grid_h / 2, alpha=190, border=3, border_colour=(75, 75, 95), radius=12))
-
-    # Put the character buttons back on top of the centre backing panel.
-    # (The panel was created last, so its draw order is corrected below.)
-    centre_back = sprites[-1]
-    sprites.remove(centre_back)
-    sprites.insert(1, centre_back)
 
     ready_box = make(Box(W * 0.72, 88, (24, 24, 38), W + W * 0.4, H / 2, alpha=245, border=4, border_colour=GREEN, radius=12))
     ready_text = make(Text("READY TO START  -  PRESS START", W + W * 0.4, H / 2, 34, GREEN, outline=2))
