@@ -147,9 +147,9 @@ omega_island = make_stage(
     79, 36,
     [
         (28, 24, 23, 5),       # main island
-        (35, 14, 9, 1, "d"),  # upper platform
-        (21, 19, 9, 1, "d"),  # left platform
-        (42, 19, 9, 1, "d"),  # right platform
+        (37, 14, 5, 1, "d"),   # centred upper platform
+        (30, 19, 5, 1, "d"),   # left platform
+        (43, 19, 5, 1, "d"),   # right platform
     ],
     [(32, 23), (38, 23), (44, 23), (50, 23)],
     (39, 23),
@@ -170,21 +170,21 @@ five_blocks = make_stage(
 
 big_island = make_stage(
     95, 40,
-    [(25, 25, 45, 7)],
-    [(34, 24), (44, 24), (54, 24), (64, 24)],
-    (49, 24),
+    [(34, 24, 27, 15)],  # narrower island extending down to the bottom boundary
+    [(36, 23), (43, 23), (52, 23), (59, 23)],
+    (47, 23),
 )
 
 long_floor = make_stage(
-    95, 40,
+    85, 40,
     [
-        (3, 28, 32, 2),
-        (60, 28, 32, 2),
-        (20, 19, 12, 1, "d"),
-        (63, 19, 12, 1, "d"),
+        (3, 28, 28, 2),
+        (54, 28, 28, 2),
+        (14, 19, 7, 1, "d"),
+        (64, 19, 7, 1, "d"),
     ],
-    [(12, 27), (27, 27), (68, 27), (83, 27)],
-    (18, 27),
+    [(9, 27), (25, 27), (60, 27), (76, 27)],
+    (42, 27),
 )
 
 MAPS = [
@@ -196,7 +196,7 @@ MAPS = [
     {"name": "Long Floor", "blurb": "", "layout": long_floor},
 ]
 allLevels = {i + 1: m["layout"] for i, m in enumerate(MAPS)}
-allLegends = {i + 1: {**default_legend, "d": "ground"} for i in range(len(MAPS))}
+allLegends = {i + 1: {**default_legend, "d": "wall"} for i in range(len(MAPS))}
 
 
 def load_level(level_num, LevelList, LegendList):
