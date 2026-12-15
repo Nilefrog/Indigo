@@ -819,6 +819,7 @@ async def pause_menu():
 async def character_select(
     settings, characters, min_players=2, title="Choose Your Fighter"
 ):
+    """Four-player platform-fighter character select with join and ready animations."""
     W, H = Screen.width, Screen.height
     names = list(characters)
     tiles = names + ["Random"]
@@ -832,115 +833,80 @@ async def character_select(
     def title_of(tile):
         return tile if tile == "Random" else getattr(characters[tile], "title", tile)
 
-    def blurb_of(tile):
-        return (
-            "Let fate decide."
-            if tile == "Random"
-            else getattr(characters[tile], "blurb", "")
-        )
-
-    # ---------- layout ----------
-    make(Text(title, W / 2, 60, 56, WHITE, outline=3))
-    status = make(Text("", W / 2, 118, 26, GREY))
-    make(
-        Text(
-            "Join / pick: Jump or Light     Back: Heavy or Parry     Controller: A / B     Esc: main menu",
-            W / 2,
-            H - 26,
-            20,
-            GREY,
-        )
-    )
-
-    cols = min(count, 5)
-    rows = -(-count // cols)
-    gap, tile_w = 22, 170
-    top, bottom = 150, 440
-    tile_h = min(190, (bottom - top - (rows - 1) * gap) // rows)
-    first_x = (W - (cols * tile_w + (cols - 1) * gap)) / 2 + tile_w / 2
-    first_y = (
-        top + ((bottom - top) - (rows * tile_h + (rows - 1) * gap)) / 2 + tile_h / 2
-    )
-
-    def tile_pos(i):
-        return first_x + (i % cols) * (tile_w + gap), first_y + (i // cols) * (
-            tile_h + gap
-        )
-
-    tile_boxes = [
-        make(
-            Box(
-                tile_w,
-                tile_h,
-                GREY,
-                *tile_pos(i),
-                alpha=18,
-                border=2,
-                border_colour=GREY,
-                radius=12,
-            )
-        )
-        for i in range(count)
-    ]
-
-    for i, tile in enumerate(tiles):
-        x, y = tile_pos(i)
+    def art_of(tile):
         if tile == "Random":
-            make(Text("?", x, y - 20, 90, GREY))
-        else:
-            cls = characters[tile]
-            try:
-                preview = make(
-                    Sprite(
-                        getattr(cls, "preview", "player"),
-                        x,
-                        y - 20,
-                        size=getattr(cls, "preview_size", 300),
-                    )
-                )
-                preview.fixed = True
-            except FileNotFoundError:  # a character with no art yet still gets a tile
-                make(Text(tile[:1], x, y - 20, 90, GREY))
-        make(Text(title_of(tile), x, y + tile_h / 2 - 42, 26, WHITE))
+            return None
+        cls = characters[tile]
+        # Use the character's own preview art where it exists, otherwise the closest
+        # current character sprite. Several fighters do not have dedicated key art yet.
+        known_art = {
+            "Ven": "ven_idle",
+            "Rend": "Rend",
+            "Bombhead": "Bombhead",
+            "Angellica": "Angellica",
+            "Casino": "Casino",
+        }
+        return getattr(cls, "preview", known_art.get(tile, "player"))
 
-    tags = [
-        make(Text("", 0, 0, 26, PLAYER_COLOURS[s], outline=2))
-        for s in range(MAX_PLAYERS)
+    def all_ready():
+        return len(joined) >= min_players and all(p["locked"] for p in joined.values())
+
+    make(Text(title.upper(), W / 2, 42, 48, WHITE, outline=3))
+
+    # The character grid occupies the middle of the screen. Player panels sit around it.
+    cols = 4
+    gap_x, gap_y = 12, 10
+    tile_w = min(174, (W - 2 * 270 - (cols - 1) * gap_x) // cols)
+    tile_h = 64
+    rows = -(-count // cols)
+    grid_w = cols * tile_w + (cols - 1) * gap_x
+    grid_h = rows * tile_h + (rows - 1) * gap_y
+    grid_left = (W - grid_w) / 2
+    grid_top = max(125, (H - grid_h) / 2 - 8)
+
+    tile_boxes, tile_labels = [], []
+    for i, tile in enumerate(tiles):
+        x = grid_left + (i % cols) * (tile_w + gap_x) + tile_w / 2
+        y = grid_top + (i // cols) * (tile_h + gap_y) + tile_h / 2
+        tile_boxes.append(make(Box(tile_w, tile_h, GREY, x, y, alpha=18, border=2, border_colour=GREY, radius=8)))
+        tile_labels.append(make(Text("RANDOM" if tile == "Random" else title_of(tile), x, y, 23, WHITE)))
+
+    # Four coloured panels, arranged like a traditional platform-fighter lobby.
+    panel_w, panel_h = 238, 278
+    panel_positions = [
+        (panel_w / 2 + 8, panel_h / 2 + 8),
+        (W - panel_w / 2 - 8, panel_h / 2 + 8),
+        (panel_w / 2 + 8, H - panel_h / 2 - 8),
+        (W - panel_w / 2 - 8, H - panel_h / 2 - 8),
     ]
-    for tag in tags:
-        tag.visible = False
+    panels, panel_headers, panel_devices, panel_status, panel_names, panel_art = [], [], [], [], [], []
+    panel_y = [p[1] for p in panel_positions]
+    join_age = [999] * MAX_PLAYERS
 
-    pgap = 20
-    pw = (W - pgap * (MAX_PLAYERS + 1)) / MAX_PLAYERS
-    py = H - 165
-    panels, headers, devices, bodies, subs = [], [], [], [], []
-    for s in range(MAX_PLAYERS):
-        px = pgap + pw / 2 + s * (pw + pgap)
-        panels.append(
-            make(
-                Box(
-                    pw,
-                    180,
-                    GREY,
-                    px,
-                    py,
-                    alpha=18,
-                    border=2,
-                    border_colour=GREY,
-                    radius=12,
-                )
-            )
-        )
-        headers.append(
-            make(Text(f"PLAYER {s + 1}", px, py - 68, 30, PLAYER_COLOURS[s]))
-        )
-        if ms.records.crown_slot == s:  # whoever won the last match wears the crown
-            make(ms.Crown(headers[-1].x - headers[-1].width / 2 - 26, py - 70, 38))
-        devices.append(make(Text("", px, py - 40, 20, GREY)))
-        bodies.append(make(Text("", px, py - 4, 24, GREY, wrap=int(pw - 30))))
-        subs.append(make(Text("", px, py + 50, 19, GREY, wrap=int(pw - 30))))
+    for slot, (px, py) in enumerate(panel_positions):
+        panels.append(make(Box(panel_w, panel_h, (95, 95, 105), px, -panel_h, alpha=90, border=4, border_colour=PLAYER_COLOURS[slot], radius=18)))
+        panel_headers.append(make(Text(f"P{slot + 1}", px, -panel_h + 34, 30, PLAYER_COLOURS[slot], outline=2)))
+        panel_devices.append(make(Text("", px, -panel_h + 72, 18, GREY)))
+        panel_names.append(make(Text("NOT JOINED", px, -panel_h + 218, 25, GREY)))
+        panel_status.append(make(Text("Press to join", px, -panel_h + 250, 18, GREY)))
+        panel_art.append(None)
+        if ms.records.crown_slot == slot:
+            make(ms.Crown(px - panel_w / 2 + 25, py - panel_h / 2 + 25, 30))
 
-    # ---------- state ----------
+    # A dark centre strip keeps the selectable fighters visually separate from the player panels.
+    make(Box(grid_w + 28, grid_h + 28, (18, 18, 28), W / 2, grid_top + grid_h / 2, alpha=190, border=3, border_colour=(75, 75, 95), radius=12))
+
+    # Put the character buttons back on top of the centre backing panel.
+    # (The panel was created last, so its draw order is corrected below.)
+    centre_back = sprites.pop()
+    for sprite in tile_boxes + tile_labels:
+        pass
+    sprites.insert(1, centre_back)
+
+    ready_box = make(Box(W * 0.72, 88, (24, 24, 38), W + W * 0.4, H / 2, alpha=245, border=4, border_colour=GREEN, radius=12))
+    ready_text = make(Text("READY TO START  -  PRESS START", W + W * 0.4, H / 2, 34, GREEN, outline=2))
+    status = make(Text("", W / 2, H - 24, 18, GREY))
+
     joined = {}
 
     def free_slot():
@@ -949,12 +915,7 @@ async def character_select(
     def join_prompt(slot):
         keys = settings.keyboard[slot]
         key = keys["jump"] or keys["light"]
-        if key:
-            return f"Press {key_label(key)} to join\n(or A on a controller)"
-        return "Press A on a controller to join"
-
-    def all_ready():
-        return len(joined) >= min_players and all(p["locked"] for p in joined.values())
+        return f"Press {key_label(key)} to join" if key else "Press A to join"
 
     def move_cursor(p, action):
         i = p["cursor"]
@@ -974,75 +935,105 @@ async def character_select(
             tile = tiles[joined[slot]["cursor"]]
             if tile == "Random":
                 tile = names[random_number(0, len(names) - 1)]
-            picks.append(
-                {"slot": slot, "character": tile, "device": joined[slot]["device"]}
-            )
+            picks.append({"slot": slot, "character": tile, "device": joined[slot]["device"]})
         return picks
 
+    def set_art(slot, tile):
+        old = panel_art[slot]
+        if old is not None:
+            old.delete()
+            panel_art[slot] = None
+        art = art_of(tile)
+        if art:
+            try:
+                panel_art[slot] = make(Sprite(art, panel_positions[slot][0], panel_y[slot] + 25, size=250))
+                panel_art[slot].fixed = True
+            except FileNotFoundError:
+                panel_art[slot] = None
+
     def refresh():
-        on_tile = {}
-        for slot in sorted(joined):
-            on_tile.setdefault(joined[slot]["cursor"], []).append(slot)
+        ready = all_ready()
+        occupied_tiles = {}
+        for slot, p in joined.items():
+            occupied_tiles.setdefault(p["cursor"], []).append(slot)
+
         for i, box in enumerate(tile_boxes):
-            here = on_tile.get(i)
-            colour = PLAYER_COLOURS[here[0]] if here else GREY
-            box.colour, box.border_colour = colour, colour
-            box.alpha, box.border = (55, 4) if here else (18, 2)
+            users = occupied_tiles.get(i, [])
+            colour = PLAYER_COLOURS[users[0]] if users else (100, 100, 110)
+            box.colour = box.border_colour = colour
+            box.alpha, box.border = (75, 4) if users else (18, 2)
+            tile_labels[i].colour = WHITE if users else GREY
 
         for slot in range(MAX_PLAYERS):
             p = joined.get(slot)
-            colour = PLAYER_COLOURS[slot] if p else GREY
-            panels[slot].colour = panels[slot].border_colour = colour
-            panels[slot].alpha = (70 if p["locked"] else 30) if p else 18
-            tags[slot].visible = p is not None
+            target_y = panel_positions[slot][1]
             if p is None:
-                devices[slot].text = ""
-                bodies[slot].text, bodies[slot].font_size, bodies[slot].colour = (
-                    join_prompt(slot),
-                    22,
-                    GREY,
-                )
-                subs[slot].text = ""
-                continue
-            tile = tiles[p["cursor"]]
-            here = on_tile[p["cursor"]]
-            tx, ty = tile_pos(p["cursor"])
-            tags[slot].text = f"[P{slot + 1}]" if p["locked"] else f"P{slot + 1}"
-            tags[slot].go_to(
-                tx + (here.index(slot) - (len(here) - 1) / 2) * 58, ty + tile_h / 2 - 16
-            )
-            devices[slot].text = (
-                "Keyboard"
-                if p["device"][0] == "profile"
-                else Remote.label(p["device"][1])
-                if p["device"][0] == "remote"
-                else f"Controller {p['device'][1] + 1}"
-            )
-            bodies[slot].text, bodies[slot].font_size, bodies[slot].colour = (
-                title_of(tile),
-                38,
-                WHITE,
-            )
-            if p["locked"]:
-                subs[slot].text, subs[slot].colour = "READY", GREEN
+                join_age[slot] = 999
+                panel_y[slot] += (target_y - panel_y[slot]) * 0.25
+                panels[slot].colour = (85, 85, 95)
+                panels[slot].border_colour = (90, 90, 100)
+                panels[slot].alpha = 65
+                panel_names[slot].text = "NOT JOINED"
+                panel_names[slot].colour = GREY
+                panel_devices[slot].text = ""
+                panel_status[slot].text = join_prompt(slot)
+                panel_status[slot].colour = GREY
+                if panel_art[slot] is not None:
+                    panel_art[slot].visible = False
             else:
-                subs[slot].text, subs[slot].colour = blurb_of(tile), GREY
+                join_age[slot] = min(join_age[slot] + 1, 20)
+                # Panels drop in from above when a player joins, then settle into their corner.
+                progress = min(1.0, join_age[slot] / 18)
+                eased = 1 - (1 - progress) ** 3
+                panel_y[slot] = -panel_h + (target_y + panel_h) * eased
+                colour = PLAYER_COLOURS[slot]
+                panels[slot].colour = panels[slot].border_colour = colour
+                panels[slot].alpha = 65 if p["locked"] else 38
+                tile = tiles[p["cursor"]]
+                panel_names[slot].text = title_of(tile)
+                panel_names[slot].colour = WHITE
+                panel_devices[slot].text = (
+                    "KEYBOARD" if p["device"][0] == "profile"
+                    else Remote.label(p["device"][1]) if p["device"][0] == "remote"
+                    else f"CONTROLLER {p['device'][1] + 1}"
+                )
+                panel_status[slot].text = "READY" if p["locked"] else "PICK A FIGHTER"
+                panel_status[slot].colour = GREEN if p["locked"] else GREY
+                if panel_art[slot] is None or getattr(panel_art[slot], "_indigo_art", None) != art_of(tile):
+                    set_art(slot, tile)
+                    if panel_art[slot] is not None:
+                        panel_art[slot]._indigo_art = art_of(tile)
+                if panel_art[slot] is not None:
+                    panel_art[slot].visible = True
+                    panel_art[slot].x = panel_positions[slot][0]
+                    panel_art[slot].y = panel_y[slot] + 25
+                    panel_art[slot].size = 250
 
-        if all_ready():
-            status.text, status.colour = (
-                "Everyone is ready! Press Enter, Start, or confirm again to fight",
-                GREEN,
-            )
-        elif len(joined) < min_players:
-            need = "At least 2 players needed" if min_players > 1 else "Join to start"
-            status.text, status.colour = (
-                f"Join with your keyboard or a controller. {need}",
-                GREY,
-            )
+            offset = panel_y[slot] - target_y
+            panels[slot].y = panel_y[slot]
+            panel_headers[slot].y = panel_y[slot] - panel_h / 2 + 28
+            panel_devices[slot].y = panel_y[slot] - panel_h / 2 + 58
+            panel_names[slot].y = panel_y[slot] + panel_h / 2 - 48
+            panel_status[slot].y = panel_y[slot] + panel_h / 2 - 20
+            panel_headers[slot].x = panel_devices[slot].x = panel_names[slot].x = panel_status[slot].x = panel_positions[slot][0]
+
+        if ready:
+            ready_box.x += (W / 2 - ready_box.x) * 0.22
+            ready_text.x = ready_box.x
+            ready_box.visible = ready_text.visible = True
+            status.text = "All players ready - press Start / Enter to begin"
+            status.colour = GREEN
         else:
-            status.text, status.colour = "Waiting for everyone to lock in...", GOLD
+            ready_box.x = W + W * 0.4
+            ready_text.x = ready_box.x
+            ready_box.visible = ready_text.visible = False
+            if len(joined) < min_players:
+                status.text = f"Join the game  -  {min_players - len(joined)} more player(s) needed"
+                status.colour = GREY
+            else:
+                status.text = "Lock in your fighter to continue"
+                status.colour = GOLD
 
-    # ---------- loop ----------
     nav = Nav(settings, profiles=True)
     result, done = None, False
     refresh()
@@ -1058,40 +1049,42 @@ async def character_select(
                 continue
 
             slot = next((s for s, p in joined.items() if p["device"] == device), None)
-            if slot is None:  # not playing yet
+            if slot is None:
                 if action == "confirm":
                     slot = device[1] if kind == "profile" else free_slot()
                     if slot is not None and slot not in joined:
-                        joined[slot] = {
-                            "device": device,
-                            "cursor": slot % len(names),
-                            "locked": False,
-                        }
+                        joined[slot] = {"device": device, "cursor": slot % len(names), "locked": False}
+                        join_age[slot] = 0
+                        set_art(slot, tiles[joined[slot]["cursor"]])
                 elif action == "back" and not joined:
                     done = True
                 continue
 
             p = joined[slot]
-            if action in _DIRS:
-                if not p["locked"]:
-                    move_cursor(p, action)
+            if action in _DIRS and not p["locked"]:
+                move_cursor(p, action)
             elif action == "confirm":
                 if not p["locked"]:
                     p["locked"] = True
                 elif all_ready():
                     result, done = finish(), True
-            elif action == "start":
-                if all_ready():
-                    result, done = finish(), True
+            elif action == "start" and all_ready():
+                result, done = finish(), True
             elif action == "back":
                 if p["locked"]:
                     p["locked"] = False
                 else:
                     del joined[slot]
+                    if panel_art[slot] is not None:
+                        panel_art[slot].delete()
+                        panel_art[slot] = None
             if done:
                 break
         refresh()
 
-    for s in sprites:
-        s.delete()
+    for sprite in sprites:
+        try:
+            sprite.delete()
+        except (ValueError, AttributeError):
+            pass
     return result
