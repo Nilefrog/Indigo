@@ -156,7 +156,7 @@ omega_island = make_stage(
 )
 
 five_blocks = make_stage(
-    79, 36,
+    79, 48,
     [
         (29, 24, 1, 1),
         (33, 24, 1, 1),
