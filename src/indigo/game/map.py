@@ -123,37 +123,80 @@ default_legend = {
 # Stage Builder thingy for when im lazzzyyy
 
 def make_stage(cols, rows, platforms, spawns, barrel):
+    """Build a stage from platform rectangles. Platform tuples may include a tile character."""
     grid = [["x"] * cols for _ in range(rows)]
     for c in range(cols):
         grid[0][c], grid[rows - 1][c] = "Q", "Z"
     for r in range(1, rows):
         grid[r][0] = grid[r][cols - 1] = "Z"
-    for c, r, w, h in platforms:
+    for platform in platforms:
+        c, r, w, h = platform[:4]
+        tile = platform[4] if len(platform) > 4 else "0"
         for rr in range(r, r + h):
             for cc in range(c, c + w):
-                grid[rr][cc] = "0"
+                grid[rr][cc] = tile
     for i, (c, r) in enumerate(spawns):
         grid[r][c] = str(i + 1)
     grid[barrel[1]][barrel[0]] = "b"
     return "\n".join("".join(row) for row in grid)
 
-# Every stage the map select screen offers. layout = the stage, legend = which tile picture each character uses.
+
+# Every stage the map select screen offers. 'd' is a one-way drop-through platform.
+# The TileMap still draws it with the normal ground art; Player handles its collision.
+omega_island = make_stage(
+    79, 36,
+    [
+        (28, 24, 23, 5),       # main island
+        (35, 14, 9, 1, "d"),  # upper platform
+        (21, 19, 9, 1, "d"),  # left platform
+        (42, 19, 9, 1, "d"),  # right platform
+    ],
+    [(32, 23), (38, 23), (44, 23), (50, 23)],
+    (39, 23),
+)
+
+five_blocks = make_stage(
+    79, 36,
+    [
+        (12, 24, 1, 1),
+        (25, 24, 1, 1),
+        (39, 24, 1, 1),
+        (53, 24, 1, 1),
+        (66, 24, 1, 1),
+    ],
+    [(12, 23), (25, 23), (39, 23), (53, 23)],
+    (66, 23),
+)
+
+big_island = make_stage(
+    95, 40,
+    [(25, 25, 45, 7)],
+    [(34, 24), (44, 24), (54, 24), (64, 24)],
+    (49, 24),
+)
+
+long_floor = make_stage(
+    95, 40,
+    [
+        (3, 28, 32, 2),
+        (60, 28, 32, 2),
+        (20, 19, 12, 1, "d"),
+        (63, 19, 12, 1, "d"),
+    ],
+    [(12, 27), (27, 27), (68, 27), (83, 27)],
+    (47, 27),
+)
 
 MAPS = [
-    {
-        "name": "Sky Isles",
-        "blurb": "The classic. Open sky and one big drifting platform.",
-        "layout": default_stage,
-    },
-    {"name": "Twin Isles", "blurb": "Two side by side islands", "layout": twin_islands},
-    {
-        "name": "Invertigo",
-        "blurb": "Two islands and one tiny platform in the middle.",
-        "layout": invertigo,
-    },
+    {"name": "Sky Isles", "blurb": "", "layout": default_stage},
+    {"name": "Twin Isles", "blurb": "", "layout": twin_islands},
+    {"name": "Omega", "blurb": "", "layout": omega_island},
+    {"name": "Five Blocks", "blurb": "", "layout": five_blocks},
+    {"name": "Big Island", "blurb": "", "layout": big_island},
+    {"name": "Long Floor", "blurb": "", "layout": long_floor},
 ]
 allLevels = {i + 1: m["layout"] for i, m in enumerate(MAPS)}
-allLegends = {i + 1: default_legend for i in range(len(MAPS))}
+allLegends = {i + 1: {**default_legend, "d": "ground"} for i in range(len(MAPS))}
 
 
 def load_level(level_num, LevelList, LegendList):
