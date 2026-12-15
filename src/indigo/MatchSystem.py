@@ -718,12 +718,15 @@ class KillFeed:
         self.target_x = self.LEFT + self.panel.width / 2
 
     def add(self, message, colour):
+        was_empty = not self.lines
         t = Text(message, 0, 0, 26, colour, outline=3)
         self.lines.append([t, 0])
         while len(self.lines) > self.MAX:
             old = self.lines.pop(0)
             old[0].delete()
-        self.slide = 0.0
+        if was_empty:
+            self.slide = 0.0
+            self.panel.x = -self.panel.width / 2
         self.panel.show()
         for text, _ in self.lines:
             text.show()
