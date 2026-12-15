@@ -65,6 +65,7 @@ class _Rows:
     def __init__(self, top, spacing, count, width):
         cx = Screen.width / 2
         self.count, self.width = count, width
+        self.cursor_y = None
         self.boxes = [
             Box(
                 width,
@@ -72,10 +73,10 @@ class _Rows:
                 GOLD,
                 cx,
                 top + i * spacing,
-                alpha=40,
-                border=2,
-                border_colour=GOLD,
-                radius=8,
+                alpha=100,
+                border=3,
+                border_colour=(145, 125, 220),
+                radius=11,
             )
             for i in range(count)
         ]
@@ -86,6 +87,14 @@ class _Rows:
     def show(self, rows, selected=None):
         cx = Screen.width / 2
         lx, rx = cx - self.width / 2 + 24, cx + self.width / 2 - 24
+        if selected is not None and 0 <= selected < len(rows):
+            target_y = self.boxes[selected].y
+            if self.cursor_y is None:
+                self.cursor_y = target_y
+            else:
+                self.cursor_y += (target_y - self.cursor_y) * 0.28
+                if abs(target_y - self.cursor_y) < 0.5:
+                    self.cursor_y = target_y
         for i in range(self.count):
             on = i < len(rows)
             for group in (self.boxes, self.left, self.right):
@@ -95,6 +104,9 @@ class _Rows:
             row, sel = rows[i], i == selected
             colour = row.colour or (DARK if row.disabled else (WHITE if sel else GREY))
             self.boxes[i].visible = sel
+            if sel:
+                self.boxes[i].y = self.cursor_y
+                self.boxes[i].colour = (45, 42, 72)
             self.left[i].text, self.left[i].colour = row.label, colour
             self.left[i].x = lx + self.left[i].width / 2
             self.right[i].text, self.right[i].colour = (
