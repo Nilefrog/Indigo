@@ -26,6 +26,7 @@ players = []  # fighters still IN the match (eliminated ones are removed)
 hud = {}  # slot -> damage counter, along the bottom of the screen
 stock_hud = {}  # slot -> "STOCKS 3" / "SCORE 2" under the damage counter
 hud_panels = {}
+hud_panel_targets = {}
 tags = {}  # slot -> the little "P(whatever)" floating above each player's head
 crowns = {}  # slot -> the crown above whoever won the last match
 all_stats = []  # every fighter's stats, including eliminated ones
@@ -56,7 +57,7 @@ def others(player):  # everyone a player's attacks can hit
 
 async def start_match(entries, rules, map_index=0, online=None):
     """entries comes straight from character_select(). online = None for a local match, or {'seed':..., 'names': {slot: name}}"""
-    global level, players, hud, stock_hud, hud_panels, tags, crowns, all_stats, camera_zone, focus
+    global level, players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, all_stats, camera_zone, focus
     Screen.background = MATCH_BG
     Particles.clear()
     level = load_level(map_index + 1, allLevels, allLegends)
@@ -71,7 +72,7 @@ async def start_match(entries, rules, map_index=0, online=None):
     sim_rng.seed(online["seed"] if online else None)
     names = online["names"] if online else {}
 
-    players, hud, stock_hud, hud_panels, tags, crowns, all_stats = [], {}, {}, {}, {}, {}, []
+    players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, all_stats = [], {}, {}, {}, {}, {}, {}, []
     for entry in entries:
         slot, device = entry["slot"], entry.get("device")
         if entry.get("dummy"):  # training: the practice partner
@@ -130,9 +131,10 @@ async def start_match(entries, rules, map_index=0, online=None):
         slot = player.slot
         colour = PLAYER_COLOURS[slot]
         hud_x = Screen.width * (i + 1) / (len(players) + 1)
+        hud_panel_targets[slot] = Screen.height - 48
         hud_panels[slot] = Box(
-            220, 104, (20, 20, 34), hud_x, Screen.height - 48,
-            alpha=205, border=3, border_colour=colour, radius=14
+            220, 104, (20, 20, 34), hud_x, Screen.height + 64,
+            alpha=220, border=3, border_colour=colour, radius=14
         )
         hud[slot] = Text("", hud_x, Screen.height - 40, 44, colour, outline=3)
         stock_hud[slot] = Text("", hud_x, Screen.height - 12, 22, colour, outline=2)
@@ -184,7 +186,8 @@ def end_match():
         proj.hitbox.delete()
     projectiles.clear()
     for sprite in (
-        list(hud.values())
+        list(hud_panels.values())
+        + list(hud.values())
         + list(stock_hud.values())
         + list(tags.values())
         + list(crowns.values())
@@ -371,10 +374,10 @@ def update_ui(frame):
     for p in players:
         s = p.stats
         if p.slot in hud_panels:
-            hud_panels[p.slot].x += (
-                Screen.width * (players.index(p) + 1) / (len(players) + 1)
-                - hud_panels[p.slot].x
-            ) * 0.2
+            panel = hud_panels[p.slot]
+            panel.y += (hud_panel_targets[p.slot] - panel.y) * 0.2
+            if abs(hud_panel_targets[p.slot] - panel.y) < 0.5:
+                panel.y = hud_panel_targets[p.slot]
         if s.invuln > 0:  # respawn shield: blink, count down
             s.invuln -= 1
             p.visible = s.invuln == 0 or (s.invuln // 4) % 2 == 0
