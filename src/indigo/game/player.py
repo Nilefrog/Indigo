@@ -279,7 +279,28 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
             self.x_velocity = 0
 
         self.y += self.y_velocity
-        if currentLevel.touching(self):
+        hit_drop_platform = False
+        if self.y_velocity > 0 and not self.held("down"):
+            # One-way platforms only catch a player falling onto their top surface.
+            rect = self._hitbox_rect()
+            old_bottom = rect.bottom - self.y_velocity
+            tile_size = currentLevel.tile_size
+            first_col = max(0, rect.left // tile_size)
+            last_col = min(currentLevel.cols - 1, (rect.right - 1) // tile_size)
+            first_row = max(0, int(old_bottom // tile_size))
+            last_row = min(currentLevel.rows - 1, (rect.bottom - 1) // tile_size)
+            for row in range(first_row, last_row + 1):
+                for col in range(first_col, last_col + 1):
+                    if currentLevel._cell(col, row) != "d":
+                        continue
+                    platform_top = row * tile_size
+                    if old_bottom <= platform_top < rect.bottom:
+                        hit_drop_platform = True
+                        break
+                if hit_drop_platform:
+                    break
+
+        if currentLevel.touching(self) or hit_drop_platform:
             self.coyote_time = COYOTE_TIME
             self.y = old_y
             if not self.y_velocity < 0:
