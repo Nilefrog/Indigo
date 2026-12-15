@@ -1019,7 +1019,7 @@ async def character_select(
             ready_box.x += (W / 2 - ready_box.x) * 0.22
             ready_text.x = ready_box.x
             ready_box.visible = ready_text.visible = True
-            status.text = "All players ready - press Start / Enter to begin"
+            status.text = ""
             status.colour = GREEN
         else:
             ready_box.x = W + W * 0.4
