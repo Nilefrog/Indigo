@@ -123,8 +123,10 @@ class RendGrapple(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.state, self.timer = "throw", 24
+        self.state, self.timer = "throw", 42
         self.hook_x, self.hook_y = owner.x, owner.y - 8
+        self.hook_y_velocity = -8
+        self.hook_gravity = 0.45
         self.target = None
         self.anchor = None
         self.hitbox = self.add_hitbox(
@@ -140,15 +142,17 @@ class RendGrapple(Move):
         o = self.owner
         if self.state == "throw":
             self.timer -= 1
+            old_hook_x, old_hook_y = self.hook_x, self.hook_y
             self.hook_x += 11 * self.facing
-            self.hook_y -= 8
+            self.hook_y += self.hook_y_velocity
+            self.hook_y_velocity += self.hook_gravity
             self.hitbox.place(self.hook_x, self.hook_y, 1)
             self.hitbox.check(targets, self.facing)
             if self.target is not None:
                 self.state, self.timer = "pull_enemy", 36
                 self.hitbox.set_active(False)
             elif _game.level.is_solid(self.hook_x, self.hook_y):
-                self.anchor = (self.hook_x - 11 * self.facing, self.hook_y + 8)
+                self.anchor = (old_hook_x, old_hook_y)
                 self.state, self.timer = "pull_self", 45
                 self.hitbox.set_active(False)
             elif self.timer <= 0:
