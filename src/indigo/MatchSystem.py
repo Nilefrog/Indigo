@@ -28,7 +28,7 @@ CREDIT_FRAMES = (
     300  # a self destruct only counts as a KO if someone hit you in the last 5 seconds
 )
 SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../records.json")
-GOLD = (255, 205, 50)
+GOLD = (165, 145, 255)  # Indigo accent used throughout the UI
 
 
 class State:
@@ -700,18 +700,22 @@ class Banner:
 
 
 class KillFeed:
-    """The little list in the top left: who KO'd who."""
+    """Kill feed that sizes its backing panel to the text and slides in from the left."""
 
     MAX = 5
     LIFE = 260
+    LEFT = 14
+    TOP = 18
 
     def __init__(self):
         self.panel = Box(
-            440, 34, (20, 20, 34), 220, 41,
-            alpha=190, border=2, border_colour=(95, 85, 140), radius=10
+            280, 34, (20, 20, 34), -150, self.TOP + 17,
+            alpha=215, border=2, border_colour=(125, 110, 195), radius=10
         )
         self.panel.hide()
         self.lines = []  # [Text, age]
+        self.slide = 0.0
+        self.target_x = self.LEFT + self.panel.width / 2
 
     def add(self, message, colour):
         t = Text(message, 0, 0, 26, colour, outline=3)
@@ -719,15 +723,23 @@ class KillFeed:
         while len(self.lines) > self.MAX:
             old = self.lines.pop(0)
             old[0].delete()
-        self._place()
+        self.slide = 0.0
+        self.panel.show()
+        for text, _ in self.lines:
+            text.show()
+        self._layout()
 
-    def _place(self):
-        self.panel.visible = bool(self.lines)
-        self.panel.height = max(34, len(self.lines) * 30 + 16)
-        self.panel.y = 18 + self.panel.height / 2
+    def _layout(self):
+        if not self.lines:
+            self.panel.hide()
+            return
+        # Text uses centre coordinates; fit the panel around the widest line.
+        self.panel.width = max(280, max(t.width for t, _ in self.lines) + 40)
+        self.panel.height = len(self.lines) * 30 + 18
+        self.target_x = self.LEFT + self.panel.width / 2
+        self.panel.y = self.TOP + self.panel.height / 2
         for i, (t, _) in enumerate(self.lines):
-            t.x = 18 + t.width / 2
-            t.y = 26 + i * 30
+            t.y = self.TOP + 17 + i * 30
 
     def update(self):
         for line in self.lines[:]:
@@ -735,7 +747,20 @@ class KillFeed:
             if line[1] >= self.LIFE:
                 line[0].delete()
                 self.lines.remove(line)
-                self._place()
+
+        if not self.lines:
+            self.panel.hide()
+            return
+
+        self._layout()
+        self.slide += (1.0 - self.slide) * 0.22
+        if self.slide > 0.995:
+            self.slide = 1.0
+
+        start_x = -self.panel.width / 2
+        self.panel.x = start_x + (self.target_x - start_x) * self.slide
+        for t, _ in self.lines:
+            t.x = self.panel.x - self.panel.width / 2 + 20 + t.width / 2
 
     def delete(self):
         self.panel.delete()
@@ -959,7 +984,7 @@ class MapPreview(GameSnake._Drawn):
             for c, ch in enumerate(line):
                 small.set_at(
                     (c, r),
-                    (255, 215, 90)
+                    (165, 145, 255)
                     if ch in "1234"
                     else _MAP_COLOURS.get(ch, _MAP_COLOURS["x"]),
                 )
@@ -1016,7 +1041,7 @@ async def map_select(maps, choice=0):
                 Box(
                     thumb_w + 8,
                     76,
-                    (255, 215, 90),
+                    (165, 145, 255),
                     x,
                     640,
                     alpha=0,
@@ -1053,7 +1078,7 @@ async def map_select(maps, choice=0):
         if nav["ok"]:
             pick = choice if choice < n else random_number(0, n - 1)
             result, done = (choice, pick), True
-        target_preview_x = W / 2 + (24 if choice % 2 else -24)
+        target_preview_x = W / 2
         preview_x += (target_preview_x - preview_x) * 0.12
         for i, p in enumerate(previews):
             p.visible = i == choice
@@ -1066,7 +1091,7 @@ async def map_select(maps, choice=0):
         name_text.x = W / 2
         for i, f in enumerate(frames):
             on = i == choice
-            f.border_colour = (255, 215, 90) if on else (70, 70, 100)
+            f.border_colour = (165, 145, 255) if on else (70, 70, 100)
             f.alpha = 50 if on else 0
         await Screen.update()
 
