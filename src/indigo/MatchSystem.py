@@ -965,8 +965,7 @@ async def map_select(maps, choice=0):
     )
     previews = [layer.add(MapPreview(m["layout"], W / 2, 285, 760, 360)) for m in maps]
     random_mark = layer.text("?", W / 2, 285, 220, (120, 120, 150), outline=4)
-    name_text = layer.text("", W / 2, 520, 52, "white", outline=3)
-    blurb_text = layer.text("", W / 2, 565, 26, (200, 200, 220), outline=2)
+    name_text = layer.text("", W / 2, 550, 48, "white", outline=3)
     layer.text("<", 150, 285, 90, GOLD, outline=3)
     layer.text(">", W - 150, 285, 90, GOLD, outline=3)
 
@@ -1020,13 +1019,10 @@ async def map_select(maps, choice=0):
             p.visible = i == choice
         random_mark.visible = choice == n
         if choice < n:
-            name_text.text, blurb_text.text = (
-                maps[choice]["name"],
-                maps[choice]["blurb"],
-            )
+            name_text.text = maps[choice]["name"]
         else:
-            name_text.text, blurb_text.text = "Random", "A surprise stage every time."
-        name_text.x = blurb_text.x = W / 2
+            name_text.text = "Random"
+        name_text.x = W / 2
         for i, f in enumerate(frames):
             on = i == choice
             f.border_colour = (255, 215, 90) if on else (70, 70, 100)
