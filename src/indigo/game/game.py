@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from indigo import MatchSystem as ms
 from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Screen, Particles, Text, Stage, Keyboard, Gamepad, Sound
+from indigo.GameSnake import Screen, Particles, Text, Box, Stage, Keyboard, Gamepad, Sound
 from indigo.Menus import pause_menu, MENU_BG, main_menu, character_select
 from indigo.OnlineMenus import online_menu
 from indigo.Remote import Remote
