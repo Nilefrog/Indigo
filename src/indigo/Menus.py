@@ -846,7 +846,9 @@ async def character_select(
             "Angellica": "Angellica",
             "Casino": "Casino",
         }
-        return getattr(cls, "preview", known_art.get(tile, "player"))
+        return cls.__dict__.get(
+            "preview", known_art.get(tile, getattr(cls, "sprite_name", "player"))
+        )
 
     def all_ready():
         return len(joined) >= min_players and all(p["locked"] for p in joined.values())
@@ -937,7 +939,7 @@ async def character_select(
         art = art_of(tile)
         if art:
             try:
-                panel_art[slot] = make(Sprite(art, panel_positions[slot][0], panel_y[slot] + 25, size=250))
+                panel_art[slot] = make(Sprite(art, panel_positions[slot][0], panel_y[slot] + 25, size=300))
                 panel_art[slot].fixed = True
             except FileNotFoundError:
                 panel_art[slot] = None
