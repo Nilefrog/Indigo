@@ -898,9 +898,8 @@ async def character_select(
 
     # Put the character buttons back on top of the centre backing panel.
     # (The panel was created last, so its draw order is corrected below.)
-    centre_back = sprites.pop()
-    for sprite in tile_boxes + tile_labels:
-        pass
+    centre_back = sprites[-1]
+    sprites.remove(centre_back)
     sprites.insert(1, centre_back)
 
     ready_box = make(Box(W * 0.72, 88, (24, 24, 38), W + W * 0.4, H / 2, alpha=245, border=4, border_colour=GREEN, radius=12))
