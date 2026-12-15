@@ -184,6 +184,7 @@ class Menu:
         self.width = width
         self.selected = next((i for i, item in enumerate(items) if item.enabled), 0)
         self._sprites = []
+        self._cursor_y = None
         cx = Screen.width / 2
         if top is None:
             top = max(200, (Screen.height - (len(items) - 1) * spacing) / 2 + 40)
@@ -203,10 +204,10 @@ class Menu:
                     GOLD,
                     cx,
                     top + i * spacing,
-                    alpha=40,
-                    border=2,
-                    border_colour=GOLD,
-                    radius=8,
+                    alpha=85,
+                    border=3,
+                    border_colour=(120, 100, 190),
+                    radius=12,
                 )
             )
         for i, item in enumerate(items):
@@ -319,10 +320,23 @@ class Menu:
     def _refresh(self):
         cx = Screen.width / 2
         left, right = cx - self.width / 2 + 28, cx + self.width / 2 - 28
+        target_y = self.items[self.selected].label_text.y
+        if self._cursor_y is None:
+            self._cursor_y = target_y
+        else:
+            self._cursor_y += (target_y - self._cursor_y) * 0.28
+            if abs(target_y - self._cursor_y) < 0.5:
+                self._cursor_y = target_y
+
         for i, item in enumerate(self.items):
             selected = i == self.selected
             colour = WHITE if selected else (GREY if item.enabled else DARK)
             item.box.visible = selected
+            if selected:
+                item.box.y = self._cursor_y
+                item.box.colour = (45, 42, 72)
+                item.box.alpha = 115
+                item.box.border_colour = (145, 125, 220)
             item.label_text.colour = colour
             item.label_text.text = item.label
             if item.value is None:  # a lone label is centred
