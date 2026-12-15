@@ -31,7 +31,7 @@ MENU_BG = (18, 18, 28)
 WHITE = (240, 240, 245)
 GREY = (140, 140, 158)
 DARK = (80, 80, 92)
-GOLD = (255, 210, 80)
+GOLD = (165, 145, 255)  # Indigo accent used throughout the UI
 GREEN = (110, 220, 130)
 RED = (240, 100, 100)
 
