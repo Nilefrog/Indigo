@@ -188,8 +188,8 @@ long_floor = make_stage(
 )
 
 MAPS = [
-    {"name": "Sky Isles", "blurb": "", "layout": default_stage},
-    {"name": "Twin Isles", "blurb": "", "layout": twin_islands},
+    {"name": "One Island", "blurb": "", "layout": default_stage},
+    {"name": "Two Islands", "blurb": "", "layout": twin_islands},
     {"name": "Omega", "blurb": "", "layout": omega_island},
     {"name": "Five Blocks", "blurb": "", "layout": five_blocks},
     {"name": "Big Island", "blurb": "", "layout": big_island},
