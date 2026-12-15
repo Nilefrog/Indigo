@@ -339,7 +339,7 @@ class SliceOrbitDash(Move):
         dx, dy = self.direction
         start_x, start_y = o.x, o.y
         end_x, end_y = start_x, start_y
-        current_level = globals().get("level")
+        current_level = _game.level
 
         # Move in small collision-checked steps so the dash cannot pass through walls.
         for distance in range(self.STEP, self.DASH_DISTANCE + 1, self.STEP):
