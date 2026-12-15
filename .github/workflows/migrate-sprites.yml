@@ -1,0 +1,76 @@
+name: Migrate sprite assets to 64x64
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/migrate-sprites.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install image processing dependency
+        run: python -m pip install Pillow
+
+      - name: Convert 32x32 sprite PNGs to 64x64
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          sprite_root = Path("src/indigo/assets/sprites")
+          converted = []
+          skipped = []
+
+          for path in sorted(sprite_root.rglob("*.png")):
+              with Image.open(path) as source:
+                  if source.size != (32, 32):
+                      skipped.append((path, source.size))
+                      continue
+
+                  # Nearest-neighbour doubles the pixel grid without blurring
+                  # edges or changing any existing colours/transparency.
+                  enlarged = source.resize((64, 64), Image.Resampling.NEAREST)
+                  enlarged.save(path, format="PNG", optimize=True)
+                  converted.append(path)
+
+          if not converted:
+              raise SystemExit("No 32x32 sprite PNGs were found; refusing an empty migration.")
+
+          for path in converted:
+              with Image.open(path) as image:
+                  if image.size != (64, 64):
+                      raise SystemExit(f"Verification failed: {path} is {image.size}, not 64x64.")
+
+          print(f"Converted {len(converted)} sprite PNGs:")
+          for path in converted:
+              print(f"  {path}")
+          print(f"Left {len(skipped)} non-32x32 PNGs unchanged:")
+          for path, size in skipped:
+              print(f"  {path}: {size[0]}x{size[1]}")
+          PY
+
+      - name: Commit migrated sprite assets and remove temporary workflow
+        run: |
+          rm .github/workflows/migrate-sprites.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A src/indigo/assets/sprites .github/workflows/migrate-sprites.yml
+          git commit -m "Migrate sprite assets to 64x64"
+          git push origin HEAD:main
