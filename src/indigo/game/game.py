@@ -174,7 +174,7 @@ def end_match():
     """Throws the whole fight away so the menus (and the next fight) start clean."""
     Remote.set_in_match(False)
     Remote.clear_assignments()
-    global level, players, hud, stock_hud, tags, crowns, camera_zone
+    global level, players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, camera_zone
     if gamble.flip is not None:  # a big flip was still on screen when the match ended
         gamble.flip.delete()
     for player in players:
@@ -200,7 +200,7 @@ def end_match():
     for sprite in training.hud:
         sprite.delete()
     training.hud, training.active, training.dummy = [], False, None
-    players, hud, stock_hud, tags, crowns = [], {}, {}, {}, {}
+    players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns = [], {}, {}, {}, {}, {}, {}
     Stage.camera.reset()
     camera_zone.delete()
     level.delete()
