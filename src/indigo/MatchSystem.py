@@ -700,12 +700,13 @@ class Banner:
 
 
 class KillFeed:
-    """Kill feed that sizes its backing panel to the text and slides in from the left."""
+    """Kill feed with per-entry slide-out and delayed row compaction."""
 
     MAX = 5
     LIFE = 260
     LEFT = 14
     TOP = 18
+    EXIT_SPEED = 0.24
 
     def __init__(self):
         self.panel = Box(
@@ -713,62 +714,99 @@ class KillFeed:
             alpha=215, border=2, border_colour=(125, 110, 195), radius=10
         )
         self.panel.hide()
-        self.lines = []  # [Text, age]
+        # Each entry: [text, age, exiting, exit_progress]
+        self.lines = []
         self.slide = 0.0
         self.target_x = self.LEFT + self.panel.width / 2
 
     def add(self, message, colour):
         was_empty = not self.lines
         t = Text(message, 0, 0, 26, colour, outline=3)
-        self.lines.append([t, 0])
+        self.lines.append([t, 0, False, 0.0])
         while len(self.lines) > self.MAX:
-            old = self.lines.pop(0)
-            old[0].delete()
+            # Do not abruptly remove an entry that is already animating out.
+            removable = next(
+                (line for line in self.lines if not line[2]), self.lines[0]
+            )
+            removable[2] = True
+            removable[3] = 0.0
+            removable[1] = self.LIFE
+            if len(self.lines) > self.MAX + 1:
+                self.lines.remove(removable)
+                removable[0].delete()
+
         if was_empty:
             self.slide = 0.0
             self.panel.x = -self.panel.width / 2
         self.panel.show()
-        for text, _ in self.lines:
-            text.show()
+        t.show()
         self._layout()
 
     def _layout(self):
         if not self.lines:
             self.panel.hide()
             return
-        # Text uses centre coordinates; fit the panel around the widest line.
-        self.panel.width = max(280, max(t.width for t, _ in self.lines) + 40)
+
+        self.panel.width = max(280, max(line[0].width for line in self.lines) + 40)
         self.panel.height = len(self.lines) * 30 + 18
         self.target_x = self.LEFT + self.panel.width / 2
         self.panel.y = self.TOP + self.panel.height / 2
-        for i, (t, _) in enumerate(self.lines):
+
+        for i, (t, _, exiting, progress) in enumerate(self.lines):
             t.y = self.TOP + 17 + i * 30
+            if not exiting:
+                t.x = self.panel.x - self.panel.width / 2 + 20 + t.width / 2
 
     def update(self):
+        removed_any = False
+
         for line in self.lines[:]:
-            line[1] += 1
-            if line[1] >= self.LIFE:
-                line[0].delete()
-                self.lines.remove(line)
+            t, age, exiting, progress = line
+
+            if not exiting:
+                age += 1
+                if age >= self.LIFE:
+                    exiting = True
+                    progress = 0.0
+            else:
+                progress += self.EXIT_SPEED
+                if progress >= 1.0:
+                    t.delete()
+                    self.lines.remove(line)
+                    removed_any = True
+                    continue
+
+            line[1], line[2], line[3] = age, exiting, min(progress, 1.0)
 
         if not self.lines:
             self.panel.hide()
             return
 
+        # Only compact the rows after an outgoing entry has fully left.
         self._layout()
+
         self.slide += (1.0 - self.slide) * 0.22
         if self.slide > 0.995:
             self.slide = 1.0
 
         start_x = -self.panel.width / 2
         self.panel.x = start_x + (self.target_x - start_x) * self.slide
-        for t, _ in self.lines:
-            t.x = self.panel.x - self.panel.width / 2 + 20 + t.width / 2
+
+        for i, (t, _, exiting, progress) in enumerate(self.lines):
+            row_y = self.TOP + 17 + i * 30
+            t.y = row_y
+            base_x = self.panel.x - self.panel.width / 2 + 20 + t.width / 2
+            # Outgoing entries slide left while their row remains reserved.
+            t.x = base_x - (self.panel.width + t.width) * progress
+
+        if removed_any:
+            # The next update lays surviving entries into their newly freed rows.
+            self._layout()
 
     def delete(self):
         self.panel.delete()
-        for t, _ in self.lines:
-            t.delete()
+        for line in self.lines:
+            line[0].delete()
         self.lines = []
 
 
