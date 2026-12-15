@@ -709,9 +709,11 @@ class KillFeed:
     EXIT_SPEED = 0.06  # roughly 17 frames, so the slide-out is clearly visible
 
     def __init__(self):
+        # The kill feed is text-only; keep a lightweight invisible anchor
+        # for the existing slide-in positioning.
         self.panel = Box(
-            280, 34, (20, 20, 34), -150, self.TOP + 17,
-            alpha=215, border=2, border_colour=(125, 110, 195), radius=10
+            1, 1, (20, 20, 34), -150, self.TOP + 17,
+            alpha=0, border=0, radius=0
         )
         self.panel.hide()
         # Each entry: [text, age, exiting, exit_progress]
