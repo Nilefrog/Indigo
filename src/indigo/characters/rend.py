@@ -126,7 +126,7 @@ class RendGrapple(Move):
         self.state, self.timer = "throw", 42
         self.hook_x, self.hook_y = owner.x, owner.y - 8
         self.hook_y_velocity = -15
-        self.hook_gravity = 0.5
+        self.hook_gravity = 2.0
         self.target = None
         self.anchor = None
         self.hitbox = self.add_hitbox(
