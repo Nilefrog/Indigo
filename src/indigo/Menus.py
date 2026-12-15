@@ -1006,7 +1006,6 @@ async def character_select(
                     panel_art[slot].visible = True
                     panel_art[slot].x = panel_positions[slot][0]
                     panel_art[slot].y = panel_y[slot] + 25
-                    panel_art[slot].size = 250
 
             offset = panel_y[slot] - target_y
             panels[slot].y = panel_y[slot]
