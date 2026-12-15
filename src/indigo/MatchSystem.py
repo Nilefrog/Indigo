@@ -542,10 +542,10 @@ async def rules_menu(rules, entries, colours, map_name=""):
         (30, 30, 48),
         W / 2,
         402,
-        alpha=220,
+        alpha=235,
         border=3,
-        border_colour=(90, 90, 130),
-        radius=14,
+        border_colour=(115, 100, 175),
+        radius=16,
     )
 
     row_labels, row_values = [], []
@@ -557,7 +557,7 @@ async def rules_menu(rules, entries, colours, map_name=""):
     start_y = top + len(RULE_OPTIONS) * 42 + 18
     start_text = layer.text("START MATCH", W / 2, start_y, 44, "white", outline=3)
     cursor = layer.add(
-        Box(880, 38, GOLD, W / 2, top, alpha=60, border=2, border_colour=GOLD, radius=8)
+        Box(880, 38, (48, 42, 78), W / 2, top, alpha=130, border=3, border_colour=(145, 125, 220), radius=10)
     )
     description = layer.text("", W / 2, H - 70, 24, (200, 200, 220), outline=1)
     hint = layer.text(
@@ -570,6 +570,7 @@ async def rules_menu(rules, entries, colours, map_name=""):
     )
 
     index = 0
+    cursor_y = top
     count = len(RULE_OPTIONS) + 1  # + the start button
     result = None
 
@@ -609,13 +610,17 @@ async def rules_menu(rules, entries, colours, map_name=""):
             row_labels[i].colour = colour
             row_values[i].colour = colour
         start_text.colour = GOLD if index == len(RULE_OPTIONS) else "white"
+        target_cursor_y = top + index * 42 if index < len(RULE_OPTIONS) else start_y
+        cursor_y += (target_cursor_y - cursor_y) * 0.25
+        if abs(target_cursor_y - cursor_y) < 0.5:
+            cursor_y = target_cursor_y
         if index < len(RULE_OPTIONS):
-            cursor.y = top + index * 42
+            cursor.y = cursor_y
             cursor.x = W / 2
             cursor.width, cursor.height = 880, 38
             description.text = RULE_OPTIONS[index][3]
         else:
-            cursor.y, cursor.width, cursor.height = start_y, 420, 56
+            cursor.y, cursor.width, cursor.height = cursor_y, 420, 56
             description.text = "Ready? Press Enter / A to fight!"
         description.x = W / 2
         hint.x = W / 2
@@ -811,10 +816,10 @@ async def results_screen(result, colours):
             (34, 34, 54),
             W / 2,
             y,
-            alpha=230,
-            border=3 if won else 1,
-            border_colour=GOLD if won else (70, 70, 100),
-            radius=10,
+            alpha=235,
+            border=3 if won else 2,
+            border_colour=GOLD if won else (90, 85, 130),
+            radius=12,
         )
         layer.text(f"#{i + 1}  P{s.slot + 1}", 150, y, 36, colours[s.slot], outline=3)
         layer.text(s.character, 350, y, 28, "white", outline=2)
@@ -859,6 +864,7 @@ async def results_screen(result, colours):
     )
     # (the cursor box is made after the text, so push it behind by redrawing text colours instead of relying on order)
     choice = 0
+    cursor_x = buttons[0].x
     action = None
     while Screen.running and action is None:
         nav = read_nav()
@@ -870,7 +876,11 @@ async def results_screen(result, colours):
             action = RESULT_ACTIONS[choice][1]
         if nav["back"]:
             action = "select"
-        cursor.x = buttons[choice].x
+        target_x = buttons[choice].x
+        cursor_x += (target_x - cursor_x) * 0.28
+        if abs(target_x - cursor_x) < 0.5:
+            cursor_x = target_x
+        cursor.x = cursor_x
         for i, b in enumerate(buttons):
             b.colour = GOLD if i == choice else "white"
         await Screen.update()
@@ -985,8 +995,8 @@ async def map_select(maps, choice=0):
                     640,
                     alpha=0,
                     border=3,
-                    border_colour=(70, 70, 100),
-                    radius=6,
+                    border_colour=(110, 100, 165),
+                    radius=10,
                 )
             )
         )
@@ -1005,6 +1015,7 @@ async def map_select(maps, choice=0):
 
     result = None
     done = False
+    preview_x = W / 2
     while Screen.running and not done:
         nav = read_nav()
         if nav["left"]:
@@ -1016,8 +1027,11 @@ async def map_select(maps, choice=0):
         if nav["ok"]:
             pick = choice if choice < n else random_number(0, n - 1)
             result, done = (choice, pick), True
+        target_preview_x = W / 2 + (24 if choice % 2 else -24)
+        preview_x += (target_preview_x - preview_x) * 0.12
         for i, p in enumerate(previews):
             p.visible = i == choice
+            p.x = preview_x
         random_mark.visible = choice == n
         if choice < n:
             name_text.text = maps[choice]["name"]
