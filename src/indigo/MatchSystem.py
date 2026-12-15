@@ -662,28 +662,40 @@ async def countdown(update=None, each=48):
 
 
 class Banner:
-    """Big message in the middle of the screen for a short time."""
+    """Animated centre-screen announcement."""
 
     def __init__(self):
+        self.panel = Box(
+            760, 112, (20, 20, 34), Screen.width + 400,
+            Screen.height / 2 - 120, alpha=235, border=4,
+            border_colour=(145, 125, 220), radius=16
+        )
         self.text = Text(
-            "", Screen.width / 2, Screen.height / 2 - 120, 84, "white", outline=5
+            "", Screen.width + 400, Screen.height / 2 - 120, 84, "white", outline=5
         )
         self.text.hide()
+        self.panel.hide()
         self.left = 0
 
     def show(self, message, frames=100, colour="white"):
         self.text.text, self.text.colour = message, colour
-        self.text.x = Screen.width / 2
+        self.text.x = self.panel.x = Screen.width + 400
         self.text.show()
+        self.panel.show()
         self.left = frames
 
     def update(self):
         if self.left > 0:
+            target_x = Screen.width / 2
+            self.panel.x += (target_x - self.panel.x) * 0.22
+            self.text.x = self.panel.x
             self.left -= 1
             if self.left == 0:
                 self.text.hide()
+                self.panel.hide()
 
     def delete(self):
+        self.panel.delete()
         self.text.delete()
 
 
@@ -694,6 +706,11 @@ class KillFeed:
     LIFE = 260
 
     def __init__(self):
+        self.panel = Box(
+            440, 34, (20, 20, 34), 220, 41,
+            alpha=190, border=2, border_colour=(95, 85, 140), radius=10
+        )
+        self.panel.hide()
         self.lines = []  # [Text, age]
 
     def add(self, message, colour):
@@ -705,6 +722,9 @@ class KillFeed:
         self._place()
 
     def _place(self):
+        self.panel.visible = bool(self.lines)
+        self.panel.height = max(34, len(self.lines) * 30 + 16)
+        self.panel.y = 18 + self.panel.height / 2
         for i, (t, _) in enumerate(self.lines):
             t.x = 18 + t.width / 2
             t.y = 26 + i * 30
@@ -718,6 +738,7 @@ class KillFeed:
                 self._place()
 
     def delete(self):
+        self.panel.delete()
         for t, _ in self.lines:
             t.delete()
         self.lines = []
@@ -725,6 +746,10 @@ class KillFeed:
 
 class MatchClock:
     def __init__(self):
+        self.panel = Box(
+            280, 62, (20, 20, 34), Screen.width / 2, 32,
+            alpha=205, border=3, border_colour=(105, 100, 155), radius=12
+        )
         self.text = Text("", Screen.width / 2, 30, 44, "white", outline=3)
 
     def update(self, frame, limit, sudden_death):
@@ -742,6 +767,7 @@ class MatchClock:
             self.text.text, self.text.colour = fmt_time(frame), (190, 190, 210)
 
     def delete(self):
+        self.panel.delete()
         self.text.delete()
 
 
