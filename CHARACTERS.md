@@ -1,6 +1,6 @@
 # Indigo – Characters
 
-Indigo has twelve playable characters, each with a different moveset and set of mechanics.
+Indigo has thirteen playable characters, each with a different moveset and set of mechanics.
 
 ## General Gameplay
 
