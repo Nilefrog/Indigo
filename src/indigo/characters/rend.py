@@ -86,9 +86,19 @@ class Pierce(Move):
             self.state, self.timer = "startup", 10
         self.hitbox = self.add_hitbox(
             Hitbox(
-                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=20, angle=82, stun=14
+                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=5, angle=82, stun=14
             )
         )
+        self.fall_hitbox = None
+        if aerial:
+            # A small, weak hitbox around Rend while he descends.
+            self.fall_hitbox = self.add_hitbox(
+                Hitbox(
+                    owner, 50, 50, (0, 0),
+                    damage=1, kbx=1.5, kby=2, angle=90, stun=5
+                )
+            )
+            self.fall_hitbox.set_active(True)
 
     def update(self, targets):
         o = self.owner
@@ -96,9 +106,14 @@ class Pierce(Move):
         if self.state == "slam":
             self.fall_frames += 1
             o.y_velocity = 16
+            if self.fall_hitbox is not None:
+                self.fall_hitbox.place(o.x, o.y, self.facing)
+                self.fall_hitbox.check(targets, self.facing)
             if (
                 o.coyote_time == COYOTE_TIME or self.fall_frames > 120
             ):  # landed (or safety timeout)
+                if self.fall_hitbox is not None:
+                    self.fall_hitbox.set_active(False)
                 self.state, self.timer = "startup", 6
             return
 
