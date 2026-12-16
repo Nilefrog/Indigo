@@ -402,7 +402,7 @@ Some characters have exceptions to the shared movement rules. These are listed b
 
 ### Passives & Extras
 
-- After every three successful hits, Alphonse tracks the opponent he most recently hit. His next projectile homes towards that opponent.
+- After every three successful hits, Alphonse tracks the opponent he most recently hit. His next projectile homes towards that opponent. The HUD shows his progress and when the homing shot is ready.
 
 ### Light
 
@@ -419,7 +419,7 @@ Some characters have exceptions to the shared movement rules. These are listed b
 | Direction | Move |
 |---|---|
 | Neutral | **Shotgun** – Fires a long-range sideways hitbox, dealing horizontal knockback and pushing Alphonse backwards. It is a melee attack and can be parried. |
-| Up | **Rocket Launcher** – Fires a rocket downwards and launches Alphonse upwards. The rocket explodes on impact. |
+| Up | **Rocket Launcher** – Fires a rocket straight down and launches Alphonse upwards. The rocket starts slowly, accelerates, and explodes on impact. It recharges when Alphonse lands. |
 | Down | **Parry Strike** – Dashes forward. It deals heavy damage to an opponent who is already parrying; otherwise, the opponent parries Alphonse. |
 | Side | **Kick** – Kicks forwards. Hitting an opponent launches them forwards and kicks Alphonse backwards and upwards. |
 
