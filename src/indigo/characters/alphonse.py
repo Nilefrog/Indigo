@@ -191,7 +191,7 @@ class Headshot(Move):
         if self.frame in (2, 7, 12):
             fire = self.owner._fire_next if self.frame == 2 else self.owner._fire
             fire(
-                damage=4, kbx=5, kby=15, angle=-82, travel_angle=-90,
+                damage=4, kbx=5, kby=32, angle=-90, travel_angle=-90,
                 speed=16, width=13, height=13, lifetime=35
             )
         if self.frame >= 17:
@@ -430,8 +430,8 @@ class Alphonse(Player):
         def fire(owner):
             def airborne_bonus(target):
                 if target.coyote_time != COYOTE_TIME:
-                    target.x_velocity *= 1.5
-                    target.y_velocity *= 1.5
+                    target.x_velocity *= 2.0
+                    target.y_velocity *= 2.0
             self._fire_next(damage=4, kbx=10, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
 
