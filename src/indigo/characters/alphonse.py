@@ -1,5 +1,6 @@
 import math
 
+import indigo.game.game as _game
 from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
@@ -149,6 +150,42 @@ class ParryStrike(Move):
             self.end(recovery=10)
 
 
+class Kick(Move):
+    """Dash forward; hitting a fighter or a wall rebounds Alphonse backwards and up."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.timer = 18
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 76, 52, (48, 0), 8, 15, 4, 10, 16)
+        )
+        self.hitbox.set_active(True)
+        owner.x_velocity = 14 * self.facing
+        owner.y_velocity = 0
+        owner.NoGravTimer = 6
+
+    def _rebound(self):
+        self.owner.x_velocity = -12 * self.facing
+        self.owner.y_velocity = -10
+        self.owner.NoGravTimer = 5
+        self.end(recovery=14)
+
+    def update(self, targets):
+        o = self.owner
+        self.timer -= 1
+        self.hitbox.place(o.x, o.y, self.facing)
+        if self.hitbox.check(targets, self.facing):
+            self._rebound()
+            return
+        level = _game.level
+        if level is not None and level.is_solid(o.x + 28 * self.facing, o.y):
+            self._rebound()
+            return
+        o.x_velocity = 14 * self.facing
+        if self.timer <= 0:
+            self.end(recovery=10)
+
+
 class Alphonse(Player):
     title = "Alphonse"
     blurb = "A relentless gunfighter. Every shot counts."
@@ -279,12 +316,5 @@ class Alphonse(Player):
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 18, 0, 0, 0, 0, 0, on_fire=launch))
 
     def kick(self):
-        def launch(owner):
-            owner.x_velocity = -12 * self.facing
-            owner.y_velocity = -10
-            owner.NoGravTimer = 5
-        self.start_attack(Attack(
-            self, 76, 52, (48, 0), 5, 5, 14, 8, 15, 4, 10, 16,
-            on_connect=lambda owner: launch(owner)
-        ))
+        self.start_attack(Kick(self))
 
