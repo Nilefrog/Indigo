@@ -443,16 +443,16 @@ class Alphonse(Player):
         self.start_attack(
             Attack(
                 self,
-                width=64,
-                height=46,
-                offset=(28, -28),
+                width=82,
+                height=64,
+                offset=(38, -28),
                 startup=3,
                 active=4,
                 recovery=9,
                 damage=5,
                 knockbackx=9,
                 knockbacky=11,
-                angle=75,
+                angle=65,
                 stun=11,
             )
         )
