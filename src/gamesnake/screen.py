@@ -1,0 +1,121 @@
+import asyncio
+
+import pygame
+
+from gamesnake import _runtime as _rt
+
+# ======SCREEN======
+
+
+class _Screen:
+    def __init__(self, width=480, height=360, resizable=False):
+
+        # You Can Read Any Screen Variables Using screen.(variable)
+        # For Example, You can Get the screen width using
+        # _rt.Screen.width
+
+        self.width = width
+        self.height = height
+        self.resizable = resizable
+        self.is_fullscreen = False
+        self.surface = None
+        self.fps = 30
+        self.running = True
+        self.background = "white"
+        self._freeze = (
+            0  # NEW: how many frames of hitstop are still waiting to be played
+        )
+        self.frame_hooks = []  # NEW: functions called at the start of every frame (Remote.py works out which phone buttons were just pressed)
+        self.overlays = []  # NEW: functions called with the finished picture just before it is shown (the QR code; Remote.py also copies the picture to phones)
+        self._screen_set()
+
+    def _screen_set(
+        self,
+    ):  # This is called internally, to apply your changes after you set them
+        flags = pygame.SCALED
+        if self.resizable:
+            flags |= pygame.RESIZABLE
+        if self.is_fullscreen:
+            flags |= pygame.FULLSCREEN
+        self.surface = pygame.display.set_mode((self.width, self.height), flags)
+        self.surface.fill(
+            self.background
+        )  # Fixes a Bug Where the Screen would be black for exactly 1 frame after running
+
+    # The Update function is Very Important!
+    # Your Screen Doesnt Visually Change, Unless you do Screen.update() at the end of your code!
+    # The Example Script Has This Implemented for you, but if you start from a fresh file, remember that!
+
+    # Remember to do Screen.update() At The End of Your Gameloop!
+
+    # This is probably the most important function in the code
+    async def update(self):
+        _rt.Keyboard._new_frame()
+        _rt.Mouse._new_frame()
+        for hook in self.frame_hooks:
+            hook()
+        self._read_events()
+        _rt.Gamepad._poll()  # NEW: controllers are read once per frame, just like the keyboard
+
+        await self._show_frame(advance=True)
+
+        # NEW: Hitstop! If _rt.Screen.hitstop() was called during this frame, we hold the picture here for a few frames.
+        # Your game loop is stuck inside this function while we do, so EVERYTHING freezes without you changing any code.
+        while self._freeze > 0 and self.running:
+            self._freeze -= 1
+            self._read_events()  # still listen to the keyboard, WITHOUT clearing it, so a button pressed during the freeze still counts afterwards
+            await self._show_frame(advance=False)
+
+    # Reads everything the window has told us since last time (key presses, clicks, the window being closed)
+    def _read_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self.running = False
+            _rt.Keyboard._handle(event)
+            _rt.Mouse._handle(event)
+
+    # Draws one frame and waits for the next one. advance=False redraws the exact same picture (nothing moves)
+    async def _show_frame(self, advance):
+        _rt.Stage._draw_frame(
+            advance
+        )  # Draw order -> camera, backdrop, tiles, sprites, particles, then zones
+        for overlay in self.overlays:  # NEW: finished-picture hooks (QR code, and the copy of the screen that phones show)
+            overlay(self.surface)
+        pygame.display.flip()
+        self.surface.fill(self.background)
+        _rt._clock.tick(self.fps)
+        await asyncio.sleep(
+            0
+        )  # hands control back to the browser for a moment (required on the web, free on desktop)
+
+    # NEW: Freezes the whole game for a few frames. Great for making big hits feel heavy!
+    # Example: _rt.Screen.hitstop(6) freezes for 6 frames (a tenth of a second at 60 fps)
+    # The freeze happens at the next Screen.update(), and bigger numbers stack by taking the largest, not adding.
+    def hitstop(self, frames):
+        self._freeze = max(self._freeze, int(frames))
+
+    # Using Pygame, We can Modify the Size of The Screen, to Enlarge it, and go beyond the typical size!
+    def size(
+        self, width, height
+    ):  # Simply input your desired width and height in pixels!
+        self.width = width
+        self.height = height
+        self._screen_set()
+
+    # We Can Also Set Whether or Not The Window Can Be Resized By Users, By Clicking and Dragging on the Edge
+    def set_resizable(self, on=True):  # Simply input True, or False
+        self.resizable = on
+        self._screen_set()
+
+    # We Can Also, Toggle Fullscreen For the User!
+    def fullscreen(self, on=True):  # Simply input True or False
+        self.is_fullscreen = on
+        self._screen_set()
+
+    def toggle_fullscreen(
+        self,
+    ):  # This Does The Same Thing as Fullscreen, but it will toggle it for you
+        self.is_fullscreen = (
+            not self.is_fullscreen
+        )  # This Flips Fullscreen from off to on, and on to off!
+        self._screen_set()
