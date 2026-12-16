@@ -362,11 +362,7 @@ class Alphonse(Player):
                 )
             )
         self.passive_label = Text("MOTIVATION", x, y - 19, 15, colour, outline=2)
-        self.rocket_pip = Box(
-            10, 10, (245, 145, 45), x + 48, y,
-            border=2, border_colour="black", radius=5
-        )
-        self.hud_sprites = self.passive_pips + [self.passive_label, self.rocket_pip]
+        self.hud_sprites = self.passive_pips + [self.passive_label]
 
     def update_hud(self):
         colour = PLAYER_COLOURS[self.slot]
@@ -375,7 +371,6 @@ class Alphonse(Player):
             pip.colour = colour if i < filled else (105, 105, 105)
             pip.alpha = 255 if i < filled else 100
         self.passive_label.text = "MAX MOTIVATION" if self.motivation >= 100 else "MOTIVATION"
-        self.rocket_pip.alpha = 255 if self.rocket_ready else 45
 
     def _fire(self, target=None, damage=4, kbx=7, kby=3, angle=0, travel_angle=None,
               speed=15, width=14, height=14, lifetime=55, gravity=0, on_hit=None,
