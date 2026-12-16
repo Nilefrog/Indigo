@@ -12,7 +12,8 @@ from indigo.characters.slice import Slice
 from indigo.characters.the_watcher import Watcher
 from indigo.characters.ven import Ven
 
-CHARACTERS = {\n    "Alphonse": Alphonse,
+CHARACTERS = {
+    "Alphonse": Alphonse,
     "Ven": Ven,
     "Rend": Rend,
     "Cleaning Lady": CleaningLady,
