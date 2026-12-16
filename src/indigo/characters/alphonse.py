@@ -19,6 +19,7 @@ class AlphonseRocket:
         self.x, self.y = x, y
         self.age = 0
         self.speed = 5
+        self.parried = False
         self.done = False
         self.width, self.height = 46, 15
         self.box = Box(
@@ -31,7 +32,7 @@ class AlphonseRocket:
         if self.done:
             return
         self.age += 1
-        if self.age > 8:
+        if self.age > 8 and not self.parried:
             self.speed = min(14, self.speed + 1.5)
         self.y += self.speed
         self.box.go_to(self.x, self.y)
@@ -52,6 +53,7 @@ class AlphonseRocket:
             if target.parrying:
                 self.owner = target
                 self.speed = -max(6, self.speed)
+                self.parried = True
                 target.on_parry_success()
                 return
             self.detonate()
