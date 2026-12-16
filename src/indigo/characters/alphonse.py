@@ -46,6 +46,13 @@ class Grab(Move):
         self.state = "hold"
         self.timer = 10**6
 
+    def cancel(self):
+        if self.target is not None:
+            self.target.actionableTimer = 0
+            self.target.NoGravTimer = 0
+            self.target = None
+        super().cancel()
+
     def _release(self, direction=None):
         if self.target is not None:
             t = self.target
@@ -72,6 +79,7 @@ class Grab(Move):
             self.target.x = o.x + 32 * self.facing
             self.target.y = o.y
             self.target.x_velocity = self.target.y_velocity = 0
+            self.target.NoGravTimer = 2
             if o.pressed("light") or o.pressed("heavy"):
                 direction = -1 if o.held("left") else 1 if o.held("right") else self.facing
                 self._release(direction)
