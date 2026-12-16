@@ -97,7 +97,8 @@ class Headshot(Move):
     def update(self, targets):
         self.frame += 1
         if self.frame in (2, 7, 12):
-            self.owner._fire(
+            fire = self.owner._fire_next if self.frame == 2 else self.owner._fire
+            fire(
                 damage=4, kbx=5, kby=15, angle=-82, travel_angle=-90,
                 speed=13, width=13, height=13, lifetime=35
             )
@@ -178,8 +179,9 @@ class Alphonse(Player):
             self.seeking_ready = True
 
     def _fire(self, target=None, damage=4, kbx=7, kby=3, angle=0, travel_angle=None,
-              speed=15, width=14, height=14, lifetime=55, gravity=0, on_hit=None):
-        hb = Hitbox(self, width, height, (0, 0), damage, kbx, kby, angle, 9)
+              speed=15, width=14, height=14, lifetime=55, gravity=0, on_hit=None,
+              mode="angle"):
+        hb = Hitbox(self, width, height, (0, 0), damage, kbx, kby, angle, 9, mode=mode)
         hb.on_hit = on_hit
         cls = SeekingProjectile if target is not None else Projectile
         kwargs = {"target": target} if target is not None else {}
@@ -267,8 +269,11 @@ class Alphonse(Player):
             owner.x_velocity = -3 * self.facing
             owner.y_velocity = -15
             owner.NoGravTimer = 8
-            hb = Hitbox(owner, 48, 48, (0, 0), 10, 10, 12, -90, 16, mode="radial")
-            Projectile(owner.x, owner.y + 28, 1, 5, 80, hb, angle=-90, gravity=0.35)
+            self._fire_next(
+                damage=10, kbx=10, kby=12, angle=-90, travel_angle=-90,
+                speed=5, width=48, height=48, lifetime=80, gravity=0.35,
+                mode="radial"
+            )
             Particles.burst(owner.x, owner.y, count=12, colour=(255, 150, 50),
                             speed=(3, 7), life=(10, 20), gravity=0.1)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 18, 0, 0, 0, 0, 0, on_fire=launch))
