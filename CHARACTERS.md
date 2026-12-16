@@ -396,4 +396,33 @@ Some characters have exceptions to the shared movement rules. These are listed b
 
 ---
 
+## Alphonse
+
+*Relentless gunfighter.*
+
+### Passives & Extras
+
+- After every three successful hits, Alphonse tracks the opponent he most recently hit. His next projectile homes towards that opponent.
+
+### Light
+
+| Direction | Move |
+|---|---|
+| Neutral | **Pistol** – Fires a quick, straightforward bullet. Deals extra knockback against airborne opponents. |
+| Up | **Revolver** – Fires a slower bullet that launches opponents high. |
+| Down (grounded) | **Grab** – Grabs a nearby opponent. Alphonse throws them when he leaves the ground, or can throw them early by pressing Light or Heavy in the direction held. |
+| Down (aerial) | **Headshot** – Fires three bullets downwards in quick succession, spiking opponents. |
+| Side | **Knife Slash** – A quick sideways slash. |
+
+### Heavy
+
+| Direction | Move |
+|---|---|
+| Neutral | **Shotgun** – Fires a long-range sideways hitbox, dealing horizontal knockback and pushing Alphonse backwards. It is a melee attack and can be parried. |
+| Up | **Rocket Launcher** – Fires a rocket downwards and launches Alphonse upwards. The rocket explodes on impact. |
+| Down | **Parry Strike** – Dashes forward. It deals heavy damage to an opponent who is already parrying; otherwise, the opponent parries Alphonse. |
+| Side | **Kick** – Kicks forwards. Hitting an opponent launches them forwards and kicks Alphonse backwards and upwards. |
+
+---
+
 *Move descriptions are based on the current game implementation.*
