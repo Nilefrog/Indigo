@@ -475,20 +475,20 @@ class Rend(Player):
             )
         )
 
-    def poke(self):  # up + light: upward slash, launches upward
+    def poke(self):  # up + light: a broad upward slash in front of Rend
         self.start_attack(
             Attack(
                 self,
-                width=65,
-                height=55,
-                offset=(15, -32),
-                startup=3,
+                width=68,
+                height=42,
+                offset=(34, -22),
+                startup=4,
                 active=4,
-                recovery=8,
+                recovery=9,
                 damage=5,
                 knockbackx=10,
-                knockbacky=12,
-                angle=80,
+                knockbacky=11,
+                angle=65,
                 stun=12,
             )
         )
