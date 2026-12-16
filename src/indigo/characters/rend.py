@@ -86,7 +86,7 @@ class Pierce(Move):
             self.state, self.timer = "startup", 10
         self.hitbox = self.add_hitbox(
             Hitbox(
-                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=5, angle=82, stun=14
+                owner, 100, 50, (35, 20), damage=10, kbx=10, kby=8, angle=82, stun=14
             )
         )
         self.fall_hitbox = None
@@ -479,16 +479,16 @@ class Rend(Player):
         self.start_attack(
             Attack(
                 self,
-                width=45,
-                height=70,
-                offset=(15, -35),
-                startup=4,
+                width=65,
+                height=55,
+                offset=(15, -32),
+                startup=3,
                 active=4,
-                recovery=9,
+                recovery=8,
                 damage=5,
-                knockbackx=11,
-                knockbacky=11,
-                angle=90,
+                knockbackx=10,
+                knockbacky=12,
+                angle=80,
                 stun=12,
             )
         )
