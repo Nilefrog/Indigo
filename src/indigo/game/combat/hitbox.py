@@ -181,6 +181,10 @@ class Hitbox:  # Damaging Hitboxes
             dy = target.y - cy
             dist = math.hypot(dx, dy) or 1  # `or 1` avoids dividing by zero
             vx, vy = dx / dist, dy / dist
+            # Explosions always pop victims upward at least a little, even below the centre.
+            vy = min(vy, -0.35)
+            direction_length = math.hypot(vx, vy) or 1
+            vx, vy = vx / direction_length, vy / direction_length
         elif self.mode == "pull":
             toward_owner = 1 if self.owner.x > target.x else -1
             vx, vy = math.cos(a) * toward_owner, -math.sin(a)
