@@ -409,7 +409,7 @@ class Alphonse(Player):
                 else:
                     self.headshot()
             elif up:
-                self.revolver()
+                self.upward_slash()
             elif side:
                 self.knife_slash()
             else:
@@ -434,6 +434,24 @@ class Alphonse(Player):
                     target.y_velocity *= 2.0
             self._fire_next(damage=4, kbx=10, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
+
+    def upward_slash(self):
+        self.start_attack(
+            Attack(
+                self,
+                width=64,
+                height=46,
+                offset=(28, -28),
+                startup=3,
+                active=4,
+                recovery=9,
+                damage=5,
+                knockbackx=9,
+                knockbacky=11,
+                angle=75,
+                stun=11,
+            )
+        )
 
     def revolver(self):
         def fire(owner):
