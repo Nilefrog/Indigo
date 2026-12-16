@@ -831,17 +831,6 @@ class KillFeed:
 
 class MatchClock:
     def __init__(self):
-        self.panel = Box(
-            280,
-            62,
-            (20, 20, 34),
-            Screen.width / 2,
-            32,
-            alpha=205,
-            border=3,
-            border_colour=(105, 100, 155),
-            radius=12,
-        )
         self.text = Text("", Screen.width / 2, 30, 44, "white", outline=3)
 
     def update(self, frame, limit, sudden_death):
@@ -859,7 +848,6 @@ class MatchClock:
             self.text.text, self.text.colour = fmt_time(frame), (190, 190, 210)
 
     def delete(self):
-        self.panel.delete()
         self.text.delete()
 
 
