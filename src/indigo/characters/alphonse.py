@@ -330,7 +330,6 @@ class Alphonse(Player):
         motivated = self.motivation >= 100
         self.power = 1.2 if motivated else 1.0
         self.knockback_power = 1.2 if motivated else 1.0
-        self.max_speed = 11 if motivated else 9
         super().handle_movement(currentLevel)
         grounded = self.coyote_time == COYOTE_TIME
         if grounded and not self.was_grounded:
