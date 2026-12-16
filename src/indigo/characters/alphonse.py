@@ -21,7 +21,7 @@ class AlphonseRocket:
         self.speed = 5
         self.parried = False
         self.done = False
-        self.width, self.height = 46, 15
+        self.width, self.height = 15, 46
         self.box = Box(
             self.width, self.height, (245, 145, 45), x, y,
             border=2, border_colour=(65, 35, 20), radius=3, fixed=False
@@ -65,7 +65,7 @@ class AlphonseRocket:
         self.home.effects.append(
             Blast(
                 self.owner, self.x, self.y, 112,
-                damage=10, kbx=11, kby=13, stun=18
+                damage=10, kbx=9, kby=11, stun=18
             )
         )
         Particles.burst(
@@ -433,8 +433,7 @@ class Alphonse(Player):
         def fire(owner):
             def airborne_bonus(target):
                 if target.coyote_time != COYOTE_TIME:
-                    target.x_velocity *= 1.7
-                    target.y_velocity *= 1.7
+                    target.actionableTimer += 6
             self._fire_next(damage=4, kbx=10, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
 
