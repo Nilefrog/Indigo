@@ -4,20 +4,20 @@ import pygame
 pygame.init()
 
 from gamesnake import _runtime as _rt
+from gamesnake.camera import _Camera, _limit  # noqa: F401
 from gamesnake.common import color, colour
-from gamesnake.random import random_number, random_float
-from gamesnake.screen import _Screen
-from gamesnake.sprite import Sprite
-from gamesnake.text import _Drawn, Text, Box
-from gamesnake.camera import _Camera, _limit
-from gamesnake.stage import _Stage
-from gamesnake.zone import Zone
-from gamesnake.tilemap import TileMap
-from gamesnake.particles import _Particle, _Particles, _span
+from gamesnake.gamepad import _Gamepad
 from gamesnake.keyboard import _Keyboard
 from gamesnake.mouse import _Mouse
-from gamesnake.gamepad import _Gamepad
+from gamesnake.particles import _Particle, _Particles, _span  # noqa: F401
+from gamesnake.random import random_float, random_number
+from gamesnake.screen import _Screen
 from gamesnake.sound import _Sound
+from gamesnake.sprite import Sprite
+from gamesnake.stage import _Stage
+from gamesnake.text import Box, Text, _Drawn  # noqa: F401
+from gamesnake.tilemap import TileMap
+from gamesnake.zone import Zone
 
 __all__ = [
     "Box",

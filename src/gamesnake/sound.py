@@ -2,6 +2,7 @@ import pygame
 
 from gamesnake.assets import _find_sound
 
+
 # ======SOUND======
 class _Sound:
     def __init__(self):
@@ -44,8 +45,8 @@ class _Sound:
             sound.set_volume(self._volume / 100)
             sound.play()
 
-    # play_music comes with an explicit number of loops to be played, using -1 will repeat the music infintely.
-    def play_music(self, name, loops=-1):  # -1 means repeat forever
+    # play_music takes an explicit number of loops; -1 repeats the music forever.
+    def play_music(self, name, loops=-1):
         path = _find_sound(name)
         if not self._works:
             return
@@ -66,5 +67,3 @@ class _Sound:
         if self._works:
             pygame.mixer.stop()
             pygame.mixer.music.stop()
-
-

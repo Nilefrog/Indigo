@@ -45,9 +45,3 @@ class _Keyboard:
             self._pressed.add(event.key)
         elif event.type == pygame.KEYUP:
             self._released.add(event.key)
-
-
-# Pygame Also Allows Us To Get Input From the Mouse
-# Similarly, You Can Access this with Mouse.(function), e.g Mouse.down
-
-

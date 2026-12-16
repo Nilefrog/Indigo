@@ -4,7 +4,8 @@ from importlib.resources import files
 
 import pygame
 
-from gamesnake.common import _IMAGE_TYPES, _SOUND_TYPES, _FONT_TYPES
+from gamesnake.common import _IMAGE_TYPES, _SOUND_TYPES
+
 
 # Where project assets live on disk (next to the user's script).
 def _find_project_folder():
@@ -21,20 +22,25 @@ _image_cache = {}
 # The built-in asset location (originally set near the TileMap section).
 _assets = None
 
+
 def _assets_root():
     global _assets
     if _assets is None:
         _assets = files("indigo") / "assets"
     return _assets
 
-# Keep the original name as a lazy-ish alias for compatibility.
+
+# Keep the original name as a lazy alias for compatibility.
 class _AssetsProxy:
     def __truediv__(self, other):
         return _assets_root() / other
+
     def __rtruediv__(self, other):
         return other / _assets_root()
+
     def __fspath__(self):
         return str(_assets_root())
+
 
 assets = _AssetsProxy()
 
@@ -53,14 +59,14 @@ def _load_images_from_disk(kind, name):
 
     sub = os.path.join(folder, name)  # Folders of Costumes
     if os.path.isdir(sub):
-        files = sorted(f for f in os.listdir(sub) if f.lower().endswith(_IMAGE_TYPES))
-        if files:
+        names = sorted(f for f in os.listdir(sub) if f.lower().endswith(_IMAGE_TYPES))
+        if names:
             return [
                 (
                     os.path.splitext(f)[0],
                     pygame.image.load(os.path.join(sub, f)).convert_alpha(),
                 )
-                for f in files
+                for f in names
             ]
 
     found = sorted({os.path.splitext(f)[0] for f in os.listdir(folder)})
@@ -71,7 +77,7 @@ def _load_images_from_disk(kind, name):
 
 # This Loads the images directly out of the cache.
 def _load_images(kind, name):
-    kind = assets/kind
+    kind = assets / kind
     if (kind, name) not in _image_cache:
         _image_cache[(kind, name)] = _load_images_from_disk(kind, name)
     return _image_cache[(kind, name)]

@@ -2,6 +2,7 @@ import pygame
 
 from gamesnake import _runtime as _rt
 
+
 class _Mouse:
     def __init__(self):
         self._clicked = False
@@ -74,5 +75,3 @@ class _Mouse:
                 self._middle_clicked = True
             elif event.button == 3:
                 self._right_clicked = True
-
-

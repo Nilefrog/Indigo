@@ -75,5 +75,3 @@ def _limit(value, low, high):
     if low > high:
         return (low + high) / 2
     return max(low, min(high, value))
-
-

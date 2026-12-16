@@ -22,11 +22,9 @@ class _Screen:
         self.fps = 30
         self.running = True
         self.background = "white"
-        self._freeze = (
-            0  # NEW: how many frames of hitstop are still waiting to be played
-        )
-        self.frame_hooks = []  # NEW: functions called at the start of every frame (Remote.py works out which phone buttons were just pressed)
-        self.overlays = []  # NEW: functions called with the finished picture just before it is shown (the QR code; Remote.py also copies the picture to phones)
+        self._freeze = 0  # how many frames of hitstop are still waiting to be played
+        self.frame_hooks = []  # called at the start of every frame (Remote.py checks phone buttons)
+        self.overlays = []  # called with the finished picture just before it is shown (QR code, phone view)
         self._screen_set()
 
     def _screen_set(
@@ -55,15 +53,15 @@ class _Screen:
         for hook in self.frame_hooks:
             hook()
         self._read_events()
-        _rt.Gamepad._poll()  # NEW: controllers are read once per frame, just like the keyboard
+        _rt.Gamepad._poll()  # controllers are read once per frame, just like the keyboard
 
         await self._show_frame(advance=True)
 
-        # NEW: Hitstop! If _rt.Screen.hitstop() was called during this frame, we hold the picture here for a few frames.
-        # Your game loop is stuck inside this function while we do, so EVERYTHING freezes without you changing any code.
+        # Hitstop: hold the picture for a few frames, freezing the whole game loop.
         while self._freeze > 0 and self.running:
             self._freeze -= 1
-            self._read_events()  # still listen to the keyboard, WITHOUT clearing it, so a button pressed during the freeze still counts afterwards
+            # Read events without clearing them, so a press during the freeze still counts afterwards.
+            self._read_events()
             await self._show_frame(advance=False)
 
     # Reads everything the window has told us since last time (key presses, clicks, the window being closed)
@@ -76,21 +74,19 @@ class _Screen:
 
     # Draws one frame and waits for the next one. advance=False redraws the exact same picture (nothing moves)
     async def _show_frame(self, advance):
-        _rt.Stage._draw_frame(
-            advance
-        )  # Draw order -> camera, backdrop, tiles, sprites, particles, then zones
-        for overlay in self.overlays:  # NEW: finished-picture hooks (QR code, and the copy of the screen that phones show)
+        # Draw order: backdrop, tiles, sprites, particles, then zones.
+        _rt.Stage._draw_frame(advance)
+        for overlay in self.overlays:  # finished-picture hooks (QR code, phone view)
             overlay(self.surface)
         pygame.display.flip()
         self.surface.fill(self.background)
         _rt._clock.tick(self.fps)
-        await asyncio.sleep(
-            0
-        )  # hands control back to the browser for a moment (required on the web, free on desktop)
+        # Hand control back to the browser for a moment (required on the web, free on desktop).
+        await asyncio.sleep(0)
 
-    # NEW: Freezes the whole game for a few frames. Great for making big hits feel heavy!
-    # Example: _rt.Screen.hitstop(6) freezes for 6 frames (a tenth of a second at 60 fps)
-    # The freeze happens at the next Screen.update(), and bigger numbers stack by taking the largest, not adding.
+    # Freezes the whole game for a few frames. Great for making big hits feel heavy!
+    # Example: Screen.hitstop(6) freezes for 6 frames (a tenth of a second at 60 fps)
+    # The freeze happens at the next Screen.update(), and takes the largest value rather than adding.
     def hitstop(self, frames):
         self._freeze = max(self._freeze, int(frames))
 

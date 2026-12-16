@@ -4,7 +4,7 @@ import pygame
 
 from gamesnake import _runtime as _rt
 from gamesnake.assets import _load_images
-from gamesnake.common import ROTATE_MODES, EDGE_MODES
+from gamesnake.common import EDGE_MODES, ROTATE_MODES
 
 # ======SPRITES======
 
@@ -40,7 +40,7 @@ class Sprite:
     def _load_costumes(self, name):
         return _load_images("sprites", name)
 
-    # rotate_mpde lets you alter whether the sprite flips or rotates freely, or doesnt rotate at all
+    # rotate_mode lets you alter whether the sprite flips or rotates freely, or doesn't rotate at all
     @property
     def rotate_mode(self):
         return self._rotate_mode
@@ -48,9 +48,9 @@ class Sprite:
     @rotate_mode.setter
     def rotate_mode(self, mode):
         mode = str(mode).lower()
-        if mode not in _ROTATE_MODES:
+        if mode not in ROTATE_MODES:
             raise ValueError(
-                f"Error!: '{mode}' is not a rotate mode. Choose from: {', '.join(_ROTATE_MODES)}"
+                f"Error!: '{mode}' is not a rotate mode. Choose from: {', '.join(ROTATE_MODES)}"
             )
         self._rotate_mode = mode
 
@@ -62,9 +62,9 @@ class Sprite:
     @edge_mode.setter
     def edge_mode(self, mode):
         mode = str(mode).lower()
-        if mode not in _EDGE_MODES:
+        if mode not in EDGE_MODES:
             raise ValueError(
-                f"Error!: '{mode}' is not an edge mode. Choose from: {', '.join(_EDGE_MODES)}"
+                f"Error!: '{mode}' is not an edge mode. Choose from: {', '.join(EDGE_MODES)}"
             )
         self._edge_mode = mode
 
@@ -279,14 +279,12 @@ class Sprite:
             image = pygame.transform.smoothscale(image, (w, h))
 
         direction = self.direction % 360
-        if self._rotate_mode == "all":
-            if direction != 90:
-                image = pygame.transform.rotate(image, 90 - direction)
-        elif self._rotate_mode == "flip":
-            if 180 < direction < 360:
-                image = pygame.transform.flip(
-                    image, True, False
-                )  # (flip sideways, don't flip upside down)
+        if self._rotate_mode == "all" and direction != 90:
+            image = pygame.transform.rotate(image, 90 - direction)
+        elif self._rotate_mode == "flip" and 180 < direction < 360:
+            image = pygame.transform.flip(
+                image, True, False
+            )  # flip sideways, don't flip upside down
         return image
 
     def _rect(self):
@@ -310,7 +308,8 @@ class Sprite:
             )
             if self.show_hitbox:
                 pygame.draw.rect(
-                    _rt.Screen.surface, (255, 0, 0), self._hitbox_rect().move(-ox, -oy), 1
+                    _rt.Screen.surface,
+                    (255, 0, 0),
+                    self._hitbox_rect().move(-ox, -oy),
+                    1,
                 )
-
-

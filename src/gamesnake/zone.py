@@ -7,7 +7,7 @@ from gamesnake.common import color
 
 
 # A Zone is a rectangle in the world that you can See. Use it to limit the camera or sprites.
-# Zones allow limiting Player movement easily, and can generarlly make debugging slightly easier.
+# Zones allow limiting player movement easily, and make debugging easier.
 # x,y is the centre, like a sprite.
 class Zone:
     def __init__(self, x, y, width, height, colour="red", name=""):
@@ -21,12 +21,12 @@ class Zone:
     # Show the Zone as a Coloured Square, for debugging
     # Change The Zone Colour with Zone.colour
     def show(self):
-        if self.visible == True:
+        if self.visible:
             print("Warning!: This Zone was Already Shown!")
         self.visible = True
 
     def hide(self):
-        if self.visible == False:
+        if not self.visible:
             print("Warning!: This Zone was Already Hidden!")
         self.visible = False
 
@@ -54,5 +54,3 @@ class Zone:
             _rt.Screen.surface.blit(
                 _rt._font.render(self.name, True, self.colour), (rect.x + 4, rect.y + 4)
             )
-
-

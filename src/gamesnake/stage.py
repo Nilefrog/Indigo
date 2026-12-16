@@ -7,7 +7,7 @@ from gamesnake.camera import _Camera
 # ======STAGE======
 
 
-# Whilst Not An Offical element of pygame, backdrops or stages are supported in this scrpit
+# Not an official pygame feature, but backdrops and stages are supported in this script.
 class _Stage:
     def __init__(self):
         self._sprites = []  # A List of all the Sprites on the stage
@@ -58,14 +58,12 @@ class _Stage:
                 sprite._apply_edge_mode()
                 sprite._apply_limits()
             self.camera._update()  # after sprites are limited, so it follows where they really are
-            _rt.Particles._update()  # NEW: particles move once per real frame
+            _rt.Particles._update()  # particles move once per real frame
         self._draw_backdrop()
         for tilemap in self._tilemaps:
             tilemap._draw()
         for sprite in self._sprites:
             sprite._draw()
-        _rt.Particles._draw()  # NEW: on top of sprites, underneath debug zones
+        _rt.Particles._draw()  # on top of sprites, underneath debug zones
         for zone in self._zones:
             zone._draw()
-
-

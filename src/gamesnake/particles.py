@@ -1,3 +1,21 @@
+"""Particles are tiny, short-lived dots: blood, sparks, dust, smoke, explosions, confetti...
+
+You never have to move or draw them, the Stage does it for you!
+
+    Particles.burst(x, y)                                   -> a puff of 12 red dots going every direction
+    Particles.burst(x, y, count=30, colour="orange")        -> a bigger orange one
+    Particles.burst(x, y, direction=90, spread=40)          -> a spray going RIGHT, within 40 degrees of it
+
+direction uses the same angles as a Sprite: 0 = up, 90 = right, 180 = down, 270 = left. Leave it out to go every way.
+spread is how wide the spray is, in degrees (only matters when you set a direction).
+speed, life and size can each be one number, or a (min, max) pair so every particle is a little different.
+colour can be one colour, or a LIST of colours that each particle picks from, e.g. ["darkred", (200, 0, 0)]
+life is in frames, size is the starting radius in pixels (particles shrink as they age)
+gravity pulls them down each frame, and drag slows them (1 = never slows, 0.9 = slows very fast)
+fixed=True sticks them to the screen instead of the world, ignoring the camera.
+"""
+
+import math
 import random
 
 import pygame
@@ -5,19 +23,20 @@ import pygame
 from gamesnake import _runtime as _rt
 from gamesnake.common import color
 
+
 class _Particle:
     __slots__ = (
-        "x",
-        "y",
-        "vx",
-        "vy",
+        "colour",
+        "drag",
+        "fixed",
+        "gravity",
         "life",
         "max_life",
         "size",
-        "colour",
-        "gravity",
-        "drag",
-        "fixed",
+        "vx",
+        "vy",
+        "x",
+        "y",
     )
 
 
@@ -109,7 +128,9 @@ class _Particles:
                 1, round(p.size * p.life / p.max_life)
             )  # shrinks to nothing as it ages
             px, py = (p.x, p.y) if p.fixed else (p.x - ox, p.y - oy)
-            pygame.draw.circle(_rt.Screen.surface, p.colour, (round(px), round(py)), radius)
+            pygame.draw.circle(
+                _rt.Screen.surface, p.colour, (round(px), round(py)), radius
+            )
 
 
 # A single number becomes a (min, max) pair that doesnt vary
@@ -117,5 +138,3 @@ def _span(value):
     if isinstance(value, (int, float)):
         return (value, value)
     return (min(value), max(value))
-
-

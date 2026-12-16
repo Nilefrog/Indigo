@@ -2,9 +2,8 @@ import os
 
 import pygame
 
-from gamesnake import _runtime as _rt
-from gamesnake.assets import _project_dir, _FONT_TYPES, assets
-from gamesnake.common import color
+from gamesnake.assets import _project_dir, assets
+from gamesnake.common import _FONT_TYPES, color
 from gamesnake.sprite import Sprite
 
 # ======TEXT AND BOX======
@@ -67,10 +66,8 @@ def _get_font(name, size, bold, italic):
             if font is None:
                 try:
                     font = pygame.font.SysFont(name, size)
-                except (
-                    Exception
-                ):  # no system fonts at all (a browser): use pygame's built in one
-                    font = pygame.font.Font(None, size)
+                except Exception:  # noqa: BLE001 - pygame raises different errors per platform/browser
+                    font = pygame.font.Font(None, size)  # built-in fallback
         else:
             font = pygame.font.Font(None, size)
         font.set_bold(bold)
@@ -297,5 +294,3 @@ class Box(_Drawn):
                 border_radius=int(self.radius),
             )
         return [("box", image)]
-
-

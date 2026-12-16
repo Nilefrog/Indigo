@@ -2,7 +2,7 @@ import pygame
 
 __all__ = ["color", "colour"]
 
-# General Other Constants
+# Sprite rotation and edge modes
 ROTATE_MODES = ("all", "flip", "none")
 EDGE_MODES = ("free", "onscreen", "bounce")
 
@@ -15,9 +15,7 @@ def color(c):
     if isinstance(c, str):
         try:
             return pygame.Color(c)
-        except (
-            ValueError
-        ):  # If You Input Something Invalid, A Reminder is Sent as an Error Message
+        except ValueError:
             raise ValueError(
                 f"Error!: Unknown Colour '{c}', Try Using a Valid Colour Found at https://www.pygame.org/docs/ref/color_list.html, or a (r,g,b) value!"
             )
@@ -25,15 +23,15 @@ def color(c):
         return pygame.Color(*c)
     except (TypeError, ValueError):
         raise ValueError(
-            f"Error!: Incorrect RGB Value, it should be in the form (r,g,b), with brackets around it! eg. (255,0,0)"
+            "Error!: Incorrect RGB Value, it should be in the form (r,g,b), with brackets around it! eg. (255,0,0)"
         )
 
 
-colour = color  # Incase The Spirit Of The British Takes You Over
+colour = color  # In case the spirit of the British takes you over
 
 
-# This Function Is Acctually Used Internally, But It Uses the key_code Function of pygame.
-# You Can Find Valid Keycodes Here: https://www.pygame.org/docs/ref/key.html
+# Used internally: converts a key name into a pygame key code.
+# Valid key names: https://www.pygame.org/docs/ref/key.html
 def _key_code(name):
     try:
         return pygame.key.key_code(name.lower().replace(" arrow", ""))

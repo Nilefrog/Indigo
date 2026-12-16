@@ -1,14 +1,14 @@
+from typing import ClassVar
+
 import pygame
 
-from gamesnake import _runtime as _rt
-
-# Pygame has a standardised controller system, which gives Xbox, PlayStation and Switch controllers ONE shared layout.
-# It is optional, so if this version of pygame doesnt have it, controllers are simply switched off (the keyboard still works!)
+# Pygame has a standardised controller system, which gives Xbox, PlayStation and Switch controllers one shared layout.
+# It is optional, so if this pygame build doesn't have it, controllers are simply switched off (the keyboard still works!)
 try:
     from pygame._sdl2 import controller as _controller
 
     _controller.init()
-except Exception:
+except Exception:  # noqa: BLE001 - controller support is optional on some platforms
     _controller = None
 
 # ======GAMEPAD======
@@ -33,7 +33,7 @@ except Exception:
 # Axis names are "left_x" "left_y" "right_x" "right_y" "lt" "rt". Sticks read 0 inside the deadzone. Up is NEGATIVE, like pygame's y.
 # You can change Gamepad.deadzone (how far a stick must be pushed to count, default 0.5) and Gamepad.trigger (default 0.5)
 class _Gamepad:
-    _BUTTONS = {
+    _BUTTONS: ClassVar[dict[str, str]] = {
         "a": "A",
         "b": "B",
         "x": "X",
@@ -45,7 +45,7 @@ class _Gamepad:
         "lb": "LEFTSHOULDER",
         "rb": "RIGHTSHOULDER",
     }
-    _AXES = {
+    _AXES: ClassVar[dict[str, str]] = {
         "left_x": "LEFTX",
         "left_y": "LEFTY",
         "right_x": "RIGHTX",
@@ -155,7 +155,7 @@ class _Gamepad:
         ly = pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY) / 32768  # stick up is negative
         dpad = lambda d: pad.get_button(
             getattr(pygame, "CONTROLLER_BUTTON_DPAD_" + d)
-        )  #|IDEK what this does i just stole it from the docs
+        )  # the d-pad mirrors the stick directions
         if lx < -self.deadzone or dpad("LEFT"):
             on.add("left")
         if lx > self.deadzone or dpad("RIGHT"):
@@ -166,10 +166,7 @@ class _Gamepad:
             on.add("down")
 
         if pad.get_axis(pygame.CONTROLLER_AXIS_TRIGGERLEFT) / 32768 > self.trigger:
-            on.add("lt")  # Dont ask why 32768 is the magic numbers, trust the docs
+            on.add("lt")  # SDL reports axes as integers in the range -32768..32767
         if pad.get_axis(pygame.CONTROLLER_AXIS_TRIGGERRIGHT) / 32768 > self.trigger:
             on.add("rt")
         return on
-
-
-# ======SOUND======
