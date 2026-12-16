@@ -79,6 +79,24 @@ class Grab(Move):
                 self._release()
 
 
+class Headshot(Move):
+    """Three downward shots, spaced out so they fire one after another."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.frame = 0
+
+    def update(self, targets):
+        self.frame += 1
+        if self.frame in (2, 7, 12):
+            self.owner._fire(
+                damage=4, kbx=5, kby=15, angle=-82, travel_angle=-90,
+                speed=13, width=13, height=13, lifetime=35
+            )
+        if self.frame >= 17:
+            self.end(recovery=8)
+
+
 class ParryStrike(Move):
     """A committed dash: it punishes an opponent already parrying, but is parried otherwise."""
 
@@ -151,14 +169,16 @@ class Alphonse(Player):
         if self.overtime_hits >= 3:
             self.seeking_ready = True
 
-    def _fire(self, target=None, damage=4, kbx=7, kby=3, angle=0, speed=15,
-              width=14, height=14, lifetime=55, gravity=0):
+    def _fire(self, target=None, damage=4, kbx=7, kby=3, angle=0, travel_angle=None,
+              speed=15, width=14, height=14, lifetime=55, gravity=0, on_hit=None):
         hb = Hitbox(self, width, height, (0, 0), damage, kbx, kby, angle, 9)
+        hb.on_hit = on_hit
         cls = SeekingProjectile if target is not None else Projectile
         kwargs = {"target": target} if target is not None else {}
         cls(
             self.x + 24 * self.facing, self.y - 2, self.facing,
-            speed=speed, lifetime=lifetime, hitbox=hb, angle=angle,
+            speed=speed, lifetime=lifetime, hitbox=hb,
+            angle=angle if travel_angle is None else travel_angle,
             gravity=gravity, **kwargs
         )
 
@@ -205,20 +225,20 @@ class Alphonse(Player):
 
     def pistol(self):
         def fire(owner):
-            self._fire_next(damage=4, kbx=7, kby=3, speed=17, width=12, height=12)
+            def airborne_bonus(target):
+                if target.coyote_time != COYOTE_TIME:
+                    target.x_velocity *= 1.5
+                    target.y_velocity *= 1.5
+            self._fire_next(damage=4, kbx=7, kby=3, speed=17, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
 
     def revolver(self):
         def fire(owner):
-            self._fire_next(damage=8, kbx=8, kby=18, angle=0, speed=8, width=18, height=18, lifetime=70)
+            self._fire_next(damage=8, kbx=8, kby=18, angle=90, travel_angle=0, speed=8, width=18, height=18, lifetime=70)
         self.start_attack(Attack(self, 1, 1, (0, 0), 12, 0, 16, 0, 0, 0, 0, 0, on_fire=fire))
 
     def headshot(self):
-        def fire(owner):
-            for i in range(3):
-                hb = Hitbox(owner, 13, 13, (0, 0), 4, 5, 15, -82, 10)
-                Projectile(owner.x, owner.y + 16, 1, 13, 35, hb, angle=-90)
-        self.start_attack(Attack(self, 1, 1, (0, 0), 4, 0, 16, 0, 0, 0, 0, 0, on_fire=fire))
+        self.start_attack(Headshot(self))
 
     def knife_slash(self):
         self.start_attack(Attack(self, 62, 38, (38, 0), 3, 4, 8, 5, 12, 5, 12, 10))
