@@ -94,9 +94,13 @@ class SeekingProjectile(Projectile):
             dx = self.target.x - self.x
             dy = self.target.y - self.y
             desired = math.degrees(math.atan2(-dy, abs(dx) or 0.001))
-            self.angle = max(-55, min(55, desired))
+            # Preserve steep upward shots (especially the Revolver) while allowing
+            # the projectile to curve towards targets above or below it.
+            self.angle = max(-55, min(90, desired))
             if dx < 0:
                 self.facing = -1
+            elif dx > 0:
+                self.facing = 1
         super().update(targets, tilemap)
 
 
