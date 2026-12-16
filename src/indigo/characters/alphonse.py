@@ -192,7 +192,8 @@ class Headshot(Move):
             fire = self.owner._fire_next if self.frame == 2 else self.owner._fire
             fire(
                 damage=4, kbx=5, kby=32, angle=-90, travel_angle=-90,
-                speed=16, width=13, height=13, lifetime=35
+                speed=22, width=13, height=13, lifetime=35,
+                spawn_offset=(0, 25)
             )
         if self.frame >= 17:
             self.end(recovery=8)
@@ -227,6 +228,10 @@ class ParryStrike(Move):
                     if target.parrying:
                         # A parrying opponent is the intended target: bypass the normal
                         # projectile/melee parry response and reward the read.
+                        if o.motivation >= 100:
+                            self.hitbox.kbx = 34
+                            self.hitbox.kby = 22
+                            o.motivation = 0
                         target.parrying = False
                         target.parryTimer = 0
                         self.hitbox.hit(target, self.facing)
@@ -307,6 +312,9 @@ class Alphonse(Player):
         self.rocket_ready = True
         self.was_grounded = False
         self.effects = []
+        self.motivation = 0
+        self.power = 1.0
+        self.knockback_power = 1.0
 
     def reset_state(self):
         self.clear_effects()
@@ -316,8 +324,13 @@ class Alphonse(Player):
         self.tracked_target = None
         self.rocket_ready = True
         self.was_grounded = False
+        self.motivation = 0
+        self.power = 1.0
+        self.knockback_power = 1.0
+        self.max_speed = 9
 
     def on_dealt_hit(self, damage, target):
+        self.motivation = min(100, self.motivation + damage * 2)
         if not self.seeking_ready:
             self.overtime_hits = min(3, self.overtime_hits + 1)
             self.tracked_target = target
@@ -325,6 +338,10 @@ class Alphonse(Player):
                 self.seeking_ready = True
 
     def handle_movement(self, currentLevel):
+        motivated = self.motivation >= 100
+        self.power = 1.2 if motivated else 1.0
+        self.knockback_power = 1.2 if motivated else 1.0
+        self.max_speed = 11 if motivated else 9
         super().handle_movement(currentLevel)
         grounded = self.coyote_time == COYOTE_TIME
         if grounded and not self.was_grounded:
@@ -349,14 +366,14 @@ class Alphonse(Player):
     def make_hud(self, x, y):
         colour = PLAYER_COLOURS[self.slot]
         self.passive_pips = []
-        for i in range(3):
+        for i in range(10):
             self.passive_pips.append(
                 Box(
-                    14, 14, (105, 105, 105), x - 22 + i * 22, y,
-                    border=2, border_colour="black", radius=2
+                    8, 12, (105, 105, 105), x - 45 + i * 10, y,
+                    border=1, border_colour="black", radius=2
                 )
             )
-        self.passive_label = Text("OVERTIME", x, y - 19, 15, colour, outline=2)
+        self.passive_label = Text("MOTIVATION", x, y - 19, 15, colour, outline=2)
         self.rocket_pip = Box(
             10, 10, (245, 145, 45), x + 48, y,
             border=2, border_colour="black", radius=5
@@ -365,21 +382,23 @@ class Alphonse(Player):
 
     def update_hud(self):
         colour = PLAYER_COLOURS[self.slot]
+        filled = int(self.motivation // 10)
         for i, pip in enumerate(self.passive_pips):
-            pip.colour = colour if i < self.overtime_hits else (105, 105, 105)
-            pip.alpha = 255 if i < self.overtime_hits else 100
-        self.passive_label.text = "HOMING READY" if self.seeking_ready else "OVERTIME"
+            pip.colour = colour if i < filled else (105, 105, 105)
+            pip.alpha = 255 if i < filled else 100
+        self.passive_label.text = "MAX MOTIVATION" if self.motivation >= 100 else "MOTIVATION"
         self.rocket_pip.alpha = 255 if self.rocket_ready else 45
 
     def _fire(self, target=None, damage=4, kbx=7, kby=3, angle=0, travel_angle=None,
               speed=15, width=14, height=14, lifetime=55, gravity=0, on_hit=None,
-              mode="angle"):
+              mode="angle", spawn_offset=(0, 0)):
         hb = Hitbox(self, width, height, (0, 0), damage, kbx, kby, angle, 9, mode=mode)
         hb.on_hit = on_hit
         cls = SeekingProjectile if target is not None else Projectile
         kwargs = {"target": target} if target is not None else {}
         cls(
-            self.x + 24 * self.facing, self.y - 2, self.facing,
+            self.x + (24 + spawn_offset[0]) * self.facing,
+            self.y - 2 + spawn_offset[1], self.facing,
             speed=speed, lifetime=lifetime, hitbox=hb,
             angle=angle if travel_angle is None else travel_angle,
             gravity=gravity, **kwargs
@@ -430,8 +449,8 @@ class Alphonse(Player):
         def fire(owner):
             def airborne_bonus(target):
                 if target.coyote_time != COYOTE_TIME:
-                    target.x_velocity *= 2.0
-                    target.y_velocity *= 2.0
+                    target.x_velocity *= 1.7
+                    target.y_velocity *= 1.7
             self._fire_next(damage=4, kbx=10, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
 
@@ -471,7 +490,7 @@ class Alphonse(Player):
             owner.x_velocity = -9 * self.facing
             owner.y_velocity = -1
         self.start_attack(Attack(
-            self, 250, 45, (125, 0), 7, 4, 18, 9, 15, 2, 0, 14,
+            self, 250, 45, (125, 0), 7, 4, 18, 11, 18, 2, 0, 14,
             on_fire=recoil
         ))
 
