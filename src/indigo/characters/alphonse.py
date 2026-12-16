@@ -306,9 +306,6 @@ class Alphonse(Player):
         self.max_speed = 9
         self.walk_acceleration = 4
         self.air_acceleration = 0.7
-        self.overtime_hits = 0
-        self.seeking_ready = False
-        self.tracked_target = None
         self.rocket_ready = True
         self.was_grounded = False
         self.effects = []
@@ -319,9 +316,6 @@ class Alphonse(Player):
     def reset_state(self):
         self.clear_effects()
         super().reset_state()
-        self.overtime_hits = 0
-        self.seeking_ready = False
-        self.tracked_target = None
         self.rocket_ready = True
         self.was_grounded = False
         self.motivation = 0
@@ -331,11 +325,6 @@ class Alphonse(Player):
 
     def on_dealt_hit(self, damage, target):
         self.motivation = min(100, self.motivation + damage * 2)
-        if not self.seeking_ready:
-            self.overtime_hits = min(3, self.overtime_hits + 1)
-            self.tracked_target = target
-            if self.overtime_hits >= 3:
-                self.seeking_ready = True
 
     def handle_movement(self, currentLevel):
         motivated = self.motivation >= 100
@@ -405,11 +394,7 @@ class Alphonse(Player):
         )
 
     def _fire_next(self, **kwargs):
-        target = self.tracked_target if self.seeking_ready else None
-        if self.seeking_ready:
-            self.seeking_ready = False
-            self.overtime_hits = 0
-        self._fire(target=target, **kwargs)
+        self._fire(**kwargs)
 
     def attackChecks(self, targets=()):
         if not self.actionable:
