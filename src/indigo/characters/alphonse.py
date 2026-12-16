@@ -303,6 +303,7 @@ class Alphonse(Player):
         self.seeking_ready = False
         self.tracked_target = None
         self.rocket_ready = True
+        self.was_grounded = False
         self.effects = []
 
     def reset_state(self):
@@ -312,6 +313,7 @@ class Alphonse(Player):
         self.seeking_ready = False
         self.tracked_target = None
         self.rocket_ready = True
+        self.was_grounded = False
 
     def on_dealt_hit(self, damage, target):
         if not self.seeking_ready:
@@ -321,9 +323,11 @@ class Alphonse(Player):
                 self.seeking_ready = True
 
     def handle_movement(self, currentLevel):
-        if self.coyote_time == COYOTE_TIME:
+        super().handle_movement(currentLevel)
+        grounded = self.coyote_time == COYOTE_TIME
+        if grounded and not self.was_grounded:
             self.rocket_ready = True
-        return super().handle_movement(currentLevel)
+        self.was_grounded = grounded
 
     def update_attack(self, targets):
         super().update_attack(targets)
