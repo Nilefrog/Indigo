@@ -1,12 +1,85 @@
 import math
 
 import indigo.game.game as _game
+from indigo.characters.bombhead import Blast
+from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile
 from indigo.game.player import COYOTE_TIME, Player
-from indigo.GameSnake import Particles
+from indigo.GameSnake import Box, Particles, Text, Zone
+
+
+class AlphonseRocket:
+    """A downward rocket that accelerates briefly, then explodes on impact."""
+
+    def __init__(self, owner, x, y):
+        self.home = self.owner = owner
+        self.x, self.y = x, y
+        self.age = 0
+        self.speed = 5
+        self.done = False
+        self.width, self.height = 46, 15
+        self.box = Box(
+            self.width, self.height, (245, 145, 45), x, y,
+            border=2, border_colour=(65, 35, 20), radius=3, fixed=False
+        )
+        self.zone = Zone(x, y, self.width, self.height)
+
+    def update(self, targets):
+        if self.done:
+            return
+        self.age += 1
+        if self.age > 8:
+            self.speed = min(14, self.speed + 1.5)
+        self.y += self.speed
+        self.box.go_to(self.x, self.y)
+        self.zone.x, self.zone.y = self.x, self.y
+
+        # Detonate on the floor or on a solid surface.
+        level = _game.level
+        if level is not None and (
+            level.is_solid(self.x, self.y + self.height / 2)
+            or level.is_solid(self.x, self.y)
+        ):
+            self.detonate()
+            return
+
+        for target in [p for p in _game.players if p is not self.owner]:
+            if not target.touching_zone(self.zone):
+                continue
+            if target.parrying:
+                self.owner = target
+                self.speed = -max(6, self.speed)
+                target.on_parry_success()
+                return
+            self.detonate()
+            return
+
+    def detonate(self):
+        if self.done:
+            return
+        self.home.effects.append(
+            Blast(
+                self.owner, self.x, self.y, 112,
+                damage=10, kbx=11, kby=13, stun=18
+            )
+        )
+        Particles.burst(
+            self.x, self.y, count=18,
+            colour=[(255, 220, 90), (255, 135, 35), (150, 150, 150)],
+            speed=(2, 6), life=(10, 22), size=(2, 5),
+            gravity=0.08, drag=0.96
+        )
+        self.delete()
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        self.box.delete()
+        self.zone.delete()
 
 
 class SeekingProjectile(Projectile):
@@ -57,10 +130,11 @@ class Grab(Move):
     def _release(self, direction=None):
         if self.target is not None:
             t = self.target
+            dx, dy = direction if direction is not None else (self.facing, -0.4)
             t.actionableTimer = 18
-            t.x_velocity = (direction if direction is not None else self.facing) * 13
-            t.y_velocity = -5
-            t.NoGravTimer = 2
+            t.x_velocity = dx * 13
+            t.y_velocity = dy * 13
+            t.NoGravTimer = 2 if dy < 0 else 0
             self.target = None
         self.end(recovery=12)
 
@@ -84,7 +158,16 @@ class Grab(Move):
             self.target.x_velocity = self.target.y_velocity = 0
             self.target.NoGravTimer = 2
             if o.pressed("light") or o.pressed("heavy"):
-                direction = -1 if o.held("left") else 1 if o.held("right") else self.facing
+                if o.held("up"):
+                    direction = (0, -1)
+                elif o.held("down"):
+                    direction = (0, 0.7)
+                elif o.held("left"):
+                    direction = (-1, -0.35)
+                elif o.held("right"):
+                    direction = (1, -0.35)
+                else:
+                    direction = (self.facing, -0.4)
                 self._release(direction)
             elif o.coyote_time != COYOTE_TIME:
                 self._release()
@@ -103,7 +186,7 @@ class Headshot(Move):
             fire = self.owner._fire_next if self.frame == 2 else self.owner._fire
             fire(
                 damage=4, kbx=5, kby=15, angle=-82, travel_angle=-90,
-                speed=13, width=13, height=13, lifetime=35
+                speed=16, width=13, height=13, lifetime=35
             )
         if self.frame >= 17:
             self.end(recovery=8)
@@ -142,6 +225,12 @@ class ParryStrike(Move):
                         target.parryTimer = 0
                         self.hitbox.hit(target, self.facing)
                     else:
+                        Particles.burst(
+                            o.x, o.y, count=28,
+                            colour=[(80, 255, 100), (25, 190, 65), (190, 255, 190)],
+                            speed=(2, 7), life=(10, 22), size=(2, 5),
+                            gravity=0.05
+                        )
                         o.on_parried(target)
                         target.on_parry_success()
                         self.end()
@@ -203,21 +292,74 @@ class Alphonse(Player):
         super().__init__(
             currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
         )
+        self.max_speed = 9
+        self.walk_acceleration = 4
+        self.air_acceleration = 0.7
         self.overtime_hits = 0
         self.seeking_ready = False
         self.tracked_target = None
+        self.rocket_ready = True
+        self.effects = []
 
     def reset_state(self):
+        self.clear_effects()
         super().reset_state()
         self.overtime_hits = 0
         self.seeking_ready = False
         self.tracked_target = None
+        self.rocket_ready = True
 
     def on_dealt_hit(self, damage, target):
-        self.overtime_hits += 1
-        self.tracked_target = target
-        if self.overtime_hits >= 3:
-            self.seeking_ready = True
+        if not self.seeking_ready:
+            self.overtime_hits = min(3, self.overtime_hits + 1)
+            self.tracked_target = target
+            if self.overtime_hits >= 3:
+                self.seeking_ready = True
+
+    def handle_movement(self, currentLevel):
+        if self.coyote_time == COYOTE_TIME:
+            self.rocket_ready = True
+        return super().handle_movement(currentLevel)
+
+    def update_attack(self, targets):
+        super().update_attack(targets)
+        for effect in self.effects[:]:
+            effect.update(targets)
+            if effect.done:
+                self.effects.remove(effect)
+
+    def clear_effects(self):
+        for effect in self.effects:
+            effect.delete()
+        self.effects.clear()
+
+    def cleanup(self):
+        self.clear_effects()
+
+    def make_hud(self, x, y):
+        colour = PLAYER_COLOURS[self.slot]
+        self.passive_pips = []
+        for i in range(3):
+            self.passive_pips.append(
+                Box(
+                    14, 14, (105, 105, 105), x - 22 + i * 22, y,
+                    border=2, border_colour="black", radius=2
+                )
+            )
+        self.passive_label = Text("OVERTIME", x, y - 19, 15, colour, outline=2)
+        self.rocket_pip = Box(
+            10, 10, (245, 145, 45), x + 48, y,
+            border=2, border_colour="black", radius=5
+        )
+        self.hud_sprites = self.passive_pips + [self.passive_label, self.rocket_pip]
+
+    def update_hud(self):
+        colour = PLAYER_COLOURS[self.slot]
+        for i, pip in enumerate(self.passive_pips):
+            pip.colour = colour if i < self.overtime_hits else (105, 105, 105)
+            pip.alpha = 255 if i < self.overtime_hits else 100
+        self.passive_label.text = "HOMING READY" if self.seeking_ready else "OVERTIME"
+        self.rocket_pip.alpha = 255 if self.rocket_ready else 45
 
     def _fire(self, target=None, damage=4, kbx=7, kby=3, angle=0, travel_angle=None,
               speed=15, width=14, height=14, lifetime=55, gravity=0, on_hit=None,
@@ -280,12 +422,12 @@ class Alphonse(Player):
                 if target.coyote_time != COYOTE_TIME:
                     target.x_velocity *= 1.5
                     target.y_velocity *= 1.5
-            self._fire_next(damage=4, kbx=7, kby=3, speed=17, width=12, height=12, on_hit=airborne_bonus)
+            self._fire_next(damage=4, kbx=10, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
 
     def revolver(self):
         def fire(owner):
-            self._fire_next(damage=8, kbx=8, kby=18, angle=90, travel_angle=0, speed=8, width=18, height=18, lifetime=70)
+            self._fire_next(damage=8, kbx=8, kby=18, angle=90, travel_angle=90, speed=12, width=18, height=18, lifetime=70)
         self.start_attack(Attack(self, 1, 1, (0, 0), 12, 0, 16, 0, 0, 0, 0, 0, on_fire=fire))
 
     def headshot(self):
@@ -306,18 +448,23 @@ class Alphonse(Player):
         ))
 
     def rocket_launcher(self):
+        if not self.rocket_ready:
+            return
+
         def launch(owner):
+            owner.rocket_ready = False
             owner.x_velocity = -3 * self.facing
             owner.y_velocity = -15
             owner.NoGravTimer = 8
-            self._fire_next(
-                damage=10, kbx=10, kby=12, angle=-90, travel_angle=-90,
-                speed=5, width=48, height=48, lifetime=80, gravity=0.35,
-                mode="radial"
+            owner.effects.append(
+                AlphonseRocket(owner, owner.x, owner.y + 24)
             )
-            Particles.burst(owner.x, owner.y, count=12, colour=(255, 150, 50),
-                            speed=(3, 7), life=(10, 20), gravity=0.1)
-        self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 18, 0, 0, 0, 0, 0, on_fire=launch))
+            Particles.burst(
+                owner.x, owner.y + 16, count=12,
+                colour=[(255, 190, 70), (255, 120, 35)],
+                speed=(2, 6), life=(9, 18), size=(2, 4), gravity=0
+            )
+        self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 12, 0, 0, 0, 0, 0, on_fire=launch))
 
     def kick(self):
         self.start_attack(Kick(self))
