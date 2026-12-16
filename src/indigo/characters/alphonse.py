@@ -70,6 +70,8 @@ class Grab(Move):
             self.timer -= 1
             self.hitbox.place(o.x, o.y, self.facing)
             self.hitbox.check(targets, self.facing)
+            if self.cancelled:
+                return
             if self.timer <= 0:
                 self.hitbox.set_active(False)
                 self.end(recovery=8)
@@ -176,6 +178,8 @@ class Kick(Move):
         self.hitbox.place(o.x, o.y, self.facing)
         if self.hitbox.check(targets, self.facing):
             self._rebound()
+            return
+        if self.cancelled:
             return
         level = _game.level
         if level is not None and level.is_solid(o.x + 28 * self.facing, o.y):
