@@ -193,7 +193,7 @@ class Headshot(Move):
             fire(
                 damage=4, kbx=5, kby=32, angle=-90, travel_angle=-90,
                 speed=22, width=13, height=13, lifetime=35,
-                spawn_offset=(0, 25)
+                spawn_offset=(-24, 25)
             )
         if self.frame >= 17:
             self.end(recovery=8)
