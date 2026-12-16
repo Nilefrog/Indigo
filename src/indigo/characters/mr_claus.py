@@ -1,14 +1,14 @@
 import math
 
-from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Stage, Screen, Particles, Zone, Box
-from indigo.game.rng import sim_rng
 import indigo.game.game as _game
+from indigo.Controls import PLAYER_COLOURS
+from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
 from indigo.game.combat.projectile import Projectile, projectiles
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.game.rng import sim_rng
+from indigo.GameSnake import Box, Particles, Screen, Stage, Zone
 
 
 def claus_colour(owner):
@@ -551,7 +551,6 @@ class ClausSleighRide(Move):
         super().cancel()
 
 
-
 class ClausProjectileDash(Move):
     """Dash to a hostile projectile, consume it, and leave a short damaging trail."""
 
@@ -569,8 +568,15 @@ class ClausProjectileDash(Move):
         knockback = 7 + self.chain * 2
         hb = self.add_hitbox(
             Hitbox(
-                self.owner, 58, 34, (0, 0), damage=4,
-                kbx=knockback, kby=knockback, angle=angle, stun=10,
+                self.owner,
+                58,
+                34,
+                (0, 0),
+                damage=4,
+                kbx=knockback,
+                kby=knockback,
+                angle=angle,
+                stun=10,
                 colour=claus_colour(self.owner),
             )
         )
@@ -590,9 +596,9 @@ class ClausProjectileDash(Move):
 
     def _consume_target(self):
         target = self.target
-        if hasattr(target, 'delete'):
+        if hasattr(target, "delete"):
             target.delete()
-        elif hasattr(target, 'hitbox'):
+        elif hasattr(target, "hitbox"):
             target.hitbox.delete()
         if target in projectiles:
             projectiles.remove(target)
@@ -623,6 +629,7 @@ class ClausProjectileDash(Move):
             self.timer -= 1
             if self.timer <= 0:
                 self.end(recovery=4)
+
 
 class ClausSackCapture(Move):
     """Carries an opponent in the sack until Claus throws them or the timer expires."""
@@ -792,7 +799,6 @@ class MrClaus(Player):
             )
             _game.ui.feed.add("A snowstorm is rolling in!", claus_colour(self))
 
-
     def start_snowstorm(self):
         if self.storm_timer > 0:
             return False
@@ -801,10 +807,17 @@ class MrClaus(Player):
         self.storm_spawn_timer = 1
         self.storm_waves_remaining = self.STORM_WAVES
         Particles.burst(
-            self.x, self.y, count=36, colour=claus_colour(self),
-            speed=(2, 8), life=(20, 42), size=(2, 5), gravity=-0.03, drag=0.97,
+            self.x,
+            self.y,
+            count=36,
+            colour=claus_colour(self),
+            speed=(2, 8),
+            life=(20, 42),
+            size=(2, 5),
+            gravity=-0.03,
+            drag=0.97,
         )
-        _game.ui.feed.add('A snowstorm is rolling in!', claus_colour(self))
+        _game.ui.feed.add("A snowstorm is rolling in!", claus_colour(self))
         return True
 
     def handle_movement(self, currentLevel):
@@ -1026,7 +1039,7 @@ class MrClaus(Player):
         if self.claus_dash_cooldown > 0:
             return
         target = min(
-            (p for p in projectiles if hasattr(p, 'x') and hasattr(p, 'y')),
+            (p for p in projectiles if hasattr(p, "x") and hasattr(p, "y")),
             key=lambda p: math.hypot(p.x - self.x, p.y - self.y),
             default=None,
         )

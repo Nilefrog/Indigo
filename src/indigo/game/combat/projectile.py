@@ -4,6 +4,7 @@ from indigo.characters.the_watcher import portal_transit
 
 # Projectile - a hitbox that travels on its own
 
+
 class Projectile:  # Player Attack Projectiles
     def __init__(
         self,

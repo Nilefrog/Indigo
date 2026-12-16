@@ -1,8 +1,8 @@
 import math
 
-from indigo import MatchSystem as ms
-from indigo.GameSnake import Zone, Particles, Sound, random_number, Screen
 import indigo.game.game as _game
+from indigo import MatchSystem as ms
+from indigo.GameSnake import Particles, Screen, Sound, Zone, random_number
 
 
 class _NoReflect:
@@ -10,6 +10,7 @@ class _NoReflect:
 
     def reflect(self, parrier):
         pass
+
 
 # Hitbox - one damaging rectangle (owns the knockback maths, and what happens when it's parried)
 
@@ -23,6 +24,7 @@ BLOOD = [
 ]  # every blood particle picks one of these
 BLOOD_PER_DAMAGE = 1.5  # blood particles = 4 + damage * this
 BLOOD_MAX = 70
+
 
 class Hitbox:  # Damaging Hitboxes
     """
@@ -152,7 +154,9 @@ class Hitbox:  # Damaging Hitboxes
         hitsfx = ["Dmg", "Dmg2", "Dmg3"]
         Sound.play(hitsfx[random_number(0, 2)])
         dealt = (
-            self.damage * _game.match.rules.damage_mult * getattr(self.owner, "power", 1)
+            self.damage
+            * _game.match.rules.damage_mult
+            * getattr(self.owner, "power", 1)
         )  # the Damage Rate rule, and the owner's attack power (Sion's Pain Trade)
         target.health += dealt
         ms.record_hit(
@@ -252,5 +256,3 @@ class Hitbox:  # Damaging Hitboxes
             self.zone.delete()
             for g in self._ghosts:
                 g.delete()
-
-

@@ -1,14 +1,14 @@
 import math
 
 from indigo import MatchSystem as ms
-from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Text, Particles, Box, Zone, Screen
 from indigo.characters.the_watcher import player_fits
-from indigo.game.combat.hitbox import Hitbox, BLOOD
-from indigo.game.combat.move import Move
+from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
+from indigo.game.combat.hitbox import BLOOD, Hitbox
+from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box, Particles, Screen, Text, Zone
 
 SION_MAX_PAIN = (
     200  # the most "Pain Trade" damage bonus he can hold. A full bar = the bat jumps

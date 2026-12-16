@@ -1,22 +1,31 @@
 from types import SimpleNamespace
 
 from indigo import MatchSystem as ms
-from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Screen, Particles, Text, Box, Stage, Keyboard, Gamepad, Sound
-from indigo.Menus import pause_menu, MENU_BG, main_menu, character_select
-from indigo.OnlineMenus import online_menu
-from indigo.Remote import Remote
-from indigo.game.rng import sim_rng
-from indigo.game.settings import settings
-from indigo.game.map import MAPS, allLevels, allLegends, load_level
-from indigo.game.combat.projectile import projectiles
-from indigo.game.training import training_mode
-from indigo.game.online import NetInput, play_online_match, ONLINE_BUILD
 from indigo.characters.casino import gamble
 from indigo.characters.characters import CHARACTERS
 from indigo.characters.slice import Slice
-from indigo.characters.the_watcher import portal_transit, player_fits
+from indigo.characters.the_watcher import player_fits, portal_transit
+from indigo.Controls import PLAYER_COLOURS
+from indigo.game.combat.projectile import projectiles
 from indigo.game.dummy import DUMMY_BEHAVIOURS, Dummy
+from indigo.game.map import MAPS, allLegends, allLevels, load_level
+from indigo.game.online import ONLINE_BUILD, NetInput, play_online_match
+from indigo.game.rng import sim_rng
+from indigo.game.settings import settings
+from indigo.game.training import training_mode
+from indigo.GameSnake import (
+    Box,
+    Gamepad,
+    Keyboard,
+    Particles,
+    Screen,
+    Sound,
+    Stage,
+    Text,
+)
+from indigo.Menus import MENU_BG, character_select, main_menu, pause_menu
+from indigo.OnlineMenus import online_menu
+from indigo.Remote import Remote
 
 MATCH_BG = (
     Screen.background
@@ -57,7 +66,18 @@ def others(player):  # everyone a player's attacks can hit
 
 async def start_match(entries, rules, map_index=0, online=None):
     """entries comes straight from character_select(). online = None for a local match, or {'seed':..., 'names': {slot: name}}"""
-    global level, players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, all_stats, camera_zone, focus
+    global \
+        level, \
+        players, \
+        hud, \
+        stock_hud, \
+        hud_panels, \
+        hud_panel_targets, \
+        tags, \
+        crowns, \
+        all_stats, \
+        camera_zone, \
+        focus
     Screen.background = MATCH_BG
     Particles.clear()
     level = load_level(map_index + 1, allLevels, allLegends)
@@ -72,7 +92,16 @@ async def start_match(entries, rules, map_index=0, online=None):
     sim_rng.seed(online["seed"] if online else None)
     names = online["names"] if online else {}
 
-    players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, all_stats = [], {}, {}, {}, {}, {}, {}, []
+    players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, all_stats = (
+        [],
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        [],
+    )
     for entry in entries:
         slot, device = entry["slot"], entry.get("device")
         if entry.get("dummy"):  # training: the practice partner
@@ -133,8 +162,15 @@ async def start_match(entries, rules, map_index=0, online=None):
         hud_x = Screen.width * (i + 1) / (len(players) + 1)
         hud_panel_targets[slot] = Screen.height - 48
         hud_panels[slot] = Box(
-            220, 104, (20, 20, 34), hud_x, Screen.height + 64,
-            alpha=220, border=3, border_colour=colour, radius=14
+            220,
+            104,
+            (20, 20, 34),
+            hud_x,
+            Screen.height + 64,
+            alpha=220,
+            border=3,
+            border_colour=colour,
+            radius=14,
         )
         hud[slot] = Text("", hud_x, Screen.height - 40, 44, colour, outline=3)
         stock_hud[slot] = Text("", hud_x, Screen.height - 12, 22, colour, outline=2)
@@ -174,7 +210,16 @@ def end_match():
     """Throws the whole fight away so the menus (and the next fight) start clean."""
     Remote.set_in_match(False)
     Remote.clear_assignments()
-    global level, players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns, camera_zone
+    global \
+        level, \
+        players, \
+        hud, \
+        stock_hud, \
+        hud_panels, \
+        hud_panel_targets, \
+        tags, \
+        crowns, \
+        camera_zone
     if gamble.flip is not None:  # a big flip was still on screen when the match ended
         gamble.flip.delete()
     for player in players:
@@ -200,7 +245,15 @@ def end_match():
     for sprite in training.hud:
         sprite.delete()
     training.hud, training.active, training.dummy = [], False, None
-    players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns = [], {}, {}, {}, {}, {}, {}
+    players, hud, stock_hud, hud_panels, hud_panel_targets, tags, crowns = (
+        [],
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+    )
     Stage.camera.reset()
     camera_zone.delete()
     level.delete()
@@ -214,7 +267,9 @@ def pause_requested():
         return True
     return any(p.pad is not None and Gamepad.pressed(p.pad, "start") for p in players)
 
+
 # ---------------- lives / knockouts ----------------
+
 
 def stock_rules():
     """Stocks matter in Stock mode, and in Sudden Death (which is always one life each)."""
@@ -329,7 +384,9 @@ def build_result(frame):
     ordered = ms.rank(all_stats, match.winners, match.rules.is_stock or match.sd)
     return ms.MatchResult(ordered, match.winners, match.rules, frame, match.sd)
 
+
 # ---------------- the match ----------------
+
 
 def step_game(frame, fighting):
     """One frame of the actual fight."""

@@ -325,14 +325,7 @@ class _Remote:
                     b"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
                 )
                 await writer.drain()
-        except (
-            asyncio.IncompleteReadError,
-            asyncio.TimeoutError,
-            asyncio.LimitOverrunError,
-            ConnectionError,
-            ValueError,
-            OSError,
-        ):
+        except (TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError, ValueError, OSError):
             pass
         finally:
             if client is not None:

@@ -5,9 +5,9 @@ import os
 from indigo.GameSnake import *
 
 __all__ = [
-    "MAX_PLAYERS",
     "ACTIONS",
     "ACTION_LABELS",
+    "MAX_PLAYERS",
     "PLAYER_COLOURS",
     "Settings",
     "key_label",

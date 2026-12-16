@@ -8,8 +8,8 @@ from indigo.game.game import (
 )
 from indigo.GameSnake import *
 
-def main():
 
+def main():
 
     # Set the Screen Size and FPS
     Screen.size(1280, 720)
@@ -19,6 +19,7 @@ def main():
     Screen.set_resizable(True)
 
     asyncio.run(async_main())
+
 
 if __name__ == "__main__":
     main()

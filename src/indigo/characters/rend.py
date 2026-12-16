@@ -1,13 +1,13 @@
 import math
-import indigo.game.game as _game
 
+import indigo.game.game as _game
 from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Box
+from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
 from indigo.game.combat.projectile import Projectile
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box
 
 
 class FrenzyDive(Move):
@@ -117,7 +117,6 @@ class Pierce(Move):
         self.hitbox.check(targets, self.facing)
 
 
-
 class RendGrapple(Move):
     """Hook upward and outward. Pull fighters to Rend, or pull Rend to a wall and launch upward."""
 
@@ -183,6 +182,7 @@ class RendGrapple(Move):
                 o.y_velocity = -14
                 o.NoGravTimer = 0
                 self.end(recovery=8)
+
 
 class Consume(Move):
     """Consume: stand still and charge power (capped). Press heavy again to STORE the charge, or get hit and it's lost.

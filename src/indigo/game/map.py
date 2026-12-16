@@ -122,6 +122,7 @@ default_legend = {
 # ---------------- extra stages ----------------
 # Stage Builder thingy for when im lazzzyyy
 
+
 def make_stage(cols, rows, platforms, spawns, barrel):
     """Build a stage from platform rectangles. Platform tuples may include a tile character."""
     grid = [["x"] * cols for _ in range(rows)]
@@ -144,19 +145,21 @@ def make_stage(cols, rows, platforms, spawns, barrel):
 # Every stage the map select screen offers. 'd' is a one-way drop-through platform.
 # The TileMap still draws it with the normal ground art; Player handles its collision.
 omega_island = make_stage(
-    79, 36,
+    79,
+    36,
     [
-        (28, 24, 23, 5),       # main island
-        (37, 14, 5, 1, "d"),   # centred upper platform
-        (30, 19, 5, 1, "d"),   # left platform
-        (43, 19, 5, 1, "d"),   # right platform
+        (28, 24, 23, 5),  # main island
+        (37, 14, 5, 1, "d"),  # centred upper platform
+        (30, 19, 5, 1, "d"),  # left platform
+        (43, 19, 5, 1, "d"),  # right platform
     ],
     [(32, 23), (38, 23), (44, 23), (50, 23)],
     (39, 23),
 )
 
 five_blocks = make_stage(
-    79, 48,
+    79,
+    48,
     [
         (29, 24, 1, 1),
         (33, 24, 1, 1),
@@ -169,14 +172,16 @@ five_blocks = make_stage(
 )
 
 big_island = make_stage(
-    95, 40,
+    95,
+    40,
     [(34, 24, 27, 15)],  # narrower island extending down to the bottom boundary
     [(36, 23), (43, 23), (52, 23), (59, 23)],
     (47, 23),
 )
 
 long_floor = make_stage(
-    85, 40,
+    85,
+    40,
     [
         (3, 28, 28, 2),
         (54, 28, 28, 2),

@@ -1,12 +1,12 @@
 import math
 
-from indigo.GameSnake import Particles, Stage, Screen, Text
 import indigo.game.game as _game
+from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME, RIPOSTE_RANGE_X, RIPOSTE_RANGE_Y
 from indigo.game.combat.projectile import Projectile, projectiles
+from indigo.game.player import COYOTE_TIME, RIPOSTE_RANGE_X, RIPOSTE_RANGE_Y, Player
+from indigo.GameSnake import Particles, Screen, Stage, Text
 
 
 class GodhunterSpike:
@@ -466,9 +466,7 @@ class Godhunter(Player):
                 )
 
         self.start_attack(
-            Attack(
-                self, 58, 48, (0, 28), 3, 8, 10, 6, 7, 12, 15, 12, on_connect=bounce
-            )
+            Attack(self, 58, 48, (0, 28), 3, 8, 10, 6, 7, 12, 15, 12, on_connect=bounce)
         )
 
     # ---------------- HEAVY ----------------

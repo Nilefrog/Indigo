@@ -8,7 +8,6 @@ from indigo.characters.bombhead import Bombhead
 from indigo.characters.cap_n_rex import Barrel, CaptnRex
 from indigo.characters.cleaning_lady import CleaningLady
 from indigo.characters.godhunter import Godhunter
-from indigo.characters.slice import Slice
 from indigo.characters.mr_claus import ClausSnowSpike, MrClaus, claus_colour
 from indigo.characters.rend import Rend
 from indigo.characters.sion import (
@@ -17,6 +16,7 @@ from indigo.characters.sion import (
     SION_POWER_PER_PAIN,
     Sion,
 )
+from indigo.characters.slice import Slice
 from indigo.characters.the_watcher import PortalSet, Watcher, portal_sets
 from indigo.characters.ven import Ven
 from indigo.Controls import PLAYER_COLOURS
@@ -887,10 +887,14 @@ class Casino(Player):
             if self.storm_spawn_timer <= 0 and self.storm_waves_remaining > 0:
                 top = Stage.camera.y - Screen.height / 2 - 24
                 for _ in range(MrClaus.SNOW_PROJECTILES_PER_WAVE):
-                    x = Stage.camera.x + sim_rng.randint(-Screen.width // 2 + 16, Screen.width // 2 - 16)
+                    x = Stage.camera.x + sim_rng.randint(
+                        -Screen.width // 2 + 16, Screen.width // 2 - 16
+                    )
                     y = top - sim_rng.randint(0, 150)
                     speed = sim_rng.randint(8, 12)
-                    projectiles.append(ClausSnowSpike(self, x, y, claus_colour(self), speed))
+                    projectiles.append(
+                        ClausSnowSpike(self, x, y, claus_colour(self), speed)
+                    )
                 self.storm_waves_remaining -= 1
                 self.storm_spawn_timer = MrClaus.STORM_INTERVAL
             if self.storm_timer == 0:
@@ -1027,7 +1031,10 @@ class Casino(Player):
                     continue
                 return
             elif cls is MrClaus and name in {
-                "cannon", "down_light", "down_heavy", "christmas_tree"
+                "cannon",
+                "down_light",
+                "down_heavy",
+                "christmas_tree",
             }:
                 getattr(cls, name)(self, **kwargs)
                 return

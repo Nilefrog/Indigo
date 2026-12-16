@@ -1,14 +1,13 @@
 import math
 
-from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Box, Particles, Sound, Zone, Text, Stage, Screen
 import indigo.game.game as _game
 from indigo.characters.the_watcher import portal_transit
-from indigo.game.combat.hitbox import _NoReflect
-from indigo.game.combat.hitbox import Hitbox
-from indigo.game.combat.move import Move
+from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
+from indigo.game.combat.hitbox import Hitbox, _NoReflect
+from indigo.game.combat.move import Move
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box, Particles, Screen, Sound, Stage, Text, Zone
 
 
 class Blast:

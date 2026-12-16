@@ -1,15 +1,14 @@
 import math
 
-from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Box, Particles, random_number, Sound, Text
-from indigo.game.gravity import gravity_fields
 import indigo.game.game as _game
-from indigo.game.combat.hitbox import _NoReflect
-from indigo.game.combat.hitbox import Hitbox
-from indigo.game.combat.move import Move
+from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
+from indigo.game.combat.hitbox import Hitbox, _NoReflect
+from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile
+from indigo.game.gravity import gravity_fields
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box, Particles, Sound, Text, random_number
 
 
 class GravityField:
@@ -115,7 +114,9 @@ class LightPillar:
             self.hitbox.set_active(False)
             self.hitbox.set_active(True)
         self.hitbox.place(self.x, self.y, 1)
-        self.hitbox.check([p for p in _game.players if p is not self.owner], self.facing)
+        self.hitbox.check(
+            [p for p in _game.players if p is not self.owner], self.facing
+        )
         if self.t > self.WARN + self.ACTIVE - 10:
             self.vis.alpha = max(0, self.vis.alpha - 8)
         if self.t >= self.WARN + self.ACTIVE:

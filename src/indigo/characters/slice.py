@@ -2,16 +2,16 @@ import math
 
 import pygame
 
-from indigo import MatchSystem as ms
-from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Particles, Box, Text
-from indigo.characters.the_watcher import floor_below
 import indigo.game.game as _game
+from indigo import MatchSystem as ms
+from indigo.characters.the_watcher import floor_below
+from indigo.Controls import PLAYER_COLOURS
+from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
 from indigo.game.combat.projectile import Projectile
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box, Particles, Text
 
 
 class SliceBleed:
@@ -45,6 +45,7 @@ class SliceBleed:
             # Keep damage / KO credit accurate without invoking the character-hit passive.
             ms.record_hit(self.owner, self.target, self.DAMAGE)
             from indigo.game.training import training_on_hit
+
             training_on_hit(self.owner, self.target, self.DAMAGE)
 
         self.ticks_left -= 1
@@ -725,7 +726,6 @@ class Slice(Player):
             return
         self.slice_charge = 0
         if grounded:
-
             self.start_attack(
                 Attack(
                     self,

@@ -24,8 +24,6 @@ import threading
 import time
 import zlib
 
-from indigo.game import game
-
 DEFAULT_PORT = 7777
 PROTOCOL = 1  # bump when the messages change, so old and new versions refuse to talk
 MAX_LOBBY_PLAYERS = 4
@@ -582,7 +580,7 @@ class Client:
                     self.desync_frame = msg.get("f", 0)
                 else:
                     self._inbox.put(msg)
-        except (OSError, ValueError, ConnectionError, struct.error) as e:
+        except (OSError, ValueError, ConnectionError, struct.error):
             self.reason = self.reason or "Connection lost"
         finally:
             self.connected = False
@@ -649,7 +647,7 @@ class Connector(threading.Thread):
             self.client.connect(self.host, self.port, self.name, self.build)
         except socket.gaierror:
             self.error = "Couldn't find that address"
-        except (socket.timeout, TimeoutError):
+        except TimeoutError:
             self.error = "Timed out. Is the address right, and is the port open?"
         except ConnectionRefusedError:
             self.error = "Nobody is listening there (is the server running?)"

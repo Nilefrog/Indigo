@@ -4,13 +4,14 @@ import zlib
 
 import pygame
 
-from indigo import Network, MatchSystem as ms
-from indigo.Controls import ACTIONS, PLAYER_COLOURS
-from indigo.GameSnake import Screen, Keyboard, Mouse, Gamepad, Text
-from indigo.Menus import MENU_BG, Menu, Item
-from indigo.game.settings import settings
-from indigo.game.map import MAPS
 import indigo.game.game as _game
+from indigo import MatchSystem as ms
+from indigo import Network
+from indigo.Controls import ACTIONS, PLAYER_COLOURS
+from indigo.game.map import MAPS
+from indigo.game.settings import settings
+from indigo.GameSnake import Gamepad, Keyboard, Mouse, Screen, Text
+from indigo.Menus import MENU_BG, Item, Menu
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ONLINE_BUILD = Network.build_id(
@@ -26,6 +27,7 @@ ONLINE_BUILD = Network.build_id(
 #     - anything random that affects the fight uses sim_rng (seeded the same for everyone), never random_float()
 #     - every player reads buttons through player.net (a NetInput) instead of the keyboard
 #   A fingerprint of the fight is compared every half second; if two computers ever disagree, the _game.match is stopped.
+
 
 class NetInput:
     """One player's buttons for the current frame, as bit masks (bit i = ACTIONS[i])."""
@@ -49,6 +51,7 @@ _online_pending_escape = False
 # Screen._read_events() normally stores KEYDOWN events for one frame, but the next
 # Screen.update() clears that set before sample_local_input() can see it. Keep those
 # events separately so short taps are not lost during online play.
+
 
 def _read_online_wait_events():
     """Read window events while waiting, preserving keyboard presses for the next input frame."""
@@ -265,5 +268,3 @@ async def play_online_match(client, payload):
             back_result="ok",
         ).run()
     return False
-
-

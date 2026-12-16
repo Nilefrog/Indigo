@@ -1,5 +1,5 @@
-
 # Move - base class for anything that can sit in player.current_attack
+
 
 class Move:
     """Base class for anything that can be stored in Player.current_attack.

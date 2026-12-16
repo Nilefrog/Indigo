@@ -4,7 +4,7 @@ The GameSnake engine has been split into the standalone ``gamesnake`` package.
 This module re-exports the public API to preserve existing imports.
 """
 
-from gamesnake import *  # noqa: F401,F403
+from gamesnake import *
 from gamesnake import (  # noqa: F401
     Box,
     Gamepad,
@@ -18,22 +18,21 @@ from gamesnake import (  # noqa: F401
     Text,
     TileMap,
     Zone,
+    __all__,
+    _Camera,
+    _Drawn,
+    _Gamepad,
+    _Keyboard,
+    _limit,
+    _Mouse,
+    _Particle,
+    _Particles,
+    _Screen,
+    _Sound,
+    _span,
+    _Stage,
     color,
     colour,
     random_float,
     random_number,
-    _Drawn,
-    _Camera,
-    _Stage,
-    _Screen,
-    _Keyboard,
-    _Mouse,
-    _Gamepad,
-    _Particles,
-    _Sound,
-    _Particle,
-    _span,
-    _limit,
 )
-
-from gamesnake import __all__  # noqa: F401

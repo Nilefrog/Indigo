@@ -1,10 +1,10 @@
 from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Sound, Box, Particles
+from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
 from indigo.game.combat.projectile import Projectile
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box, Particles, Sound
 
 
 class BlastBouncer(Move):

@@ -1,14 +1,13 @@
 import math
 
 from indigo.Controls import PLAYER_COLOURS
-from indigo.GameSnake import Box, Text
-
-from indigo.game.rng import sim_rng
+from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.attack import Attack
-from indigo.game.player import Player, COYOTE_TIME
 from indigo.game.combat.projectile import Projectile, projectiles
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.game.rng import sim_rng
+from indigo.GameSnake import Box, Text
 
 
 class Lunge(Move):
@@ -454,6 +453,7 @@ class CleaningLady(Player):
             bar = Hitbox(
                 owner, 12, 12, (0, 0), damage=2, kbx=3, kby=3, angle=20, stun=6
             )
+
             def make_slippery(target):
                 target.soap_slick_timer = max(target.soap_slick_timer, 180)
 

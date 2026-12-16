@@ -1,8 +1,9 @@
-from indigo.GameSnake import Sprite
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
+from indigo.GameSnake import Sprite
 
 # Attack - the simple "startup / active / recovery" move (one hitbox)
+
 
 class Attack(Move):
     """The simple move: startup -> active -> recovery, with a single hitbox.

@@ -27,7 +27,9 @@ FPS = 60
 CREDIT_FRAMES = (
     300  # a self destruct only counts as a KO if someone hit you in the last 5 seconds
 )
-SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../records.json")
+SAVE_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "../../records.json"
+)
 GOLD = (165, 145, 255)  # Indigo accent used throughout the UI
 
 
@@ -557,7 +559,17 @@ async def rules_menu(rules, entries, colours, map_name=""):
     start_y = top + len(RULE_OPTIONS) * 42 + 18
     start_text = layer.text("START MATCH", W / 2, start_y, 44, "white", outline=3)
     cursor = layer.add(
-        Box(880, 38, (48, 42, 78), W / 2, top, alpha=130, border=3, border_colour=(145, 125, 220), radius=10)
+        Box(
+            880,
+            38,
+            (48, 42, 78),
+            W / 2,
+            top,
+            alpha=130,
+            border=3,
+            border_colour=(145, 125, 220),
+            radius=10,
+        )
     )
     description = layer.text("", W / 2, H - 70, 24, (200, 200, 220), outline=1)
     hint = layer.text(
@@ -666,9 +678,15 @@ class Banner:
 
     def __init__(self):
         self.panel = Box(
-            760, 112, (20, 20, 34), Screen.width + 400,
-            Screen.height / 2 - 120, alpha=235, border=4,
-            border_colour=(145, 125, 220), radius=16
+            760,
+            112,
+            (20, 20, 34),
+            Screen.width + 400,
+            Screen.height / 2 - 120,
+            alpha=235,
+            border=4,
+            border_colour=(145, 125, 220),
+            radius=16,
         )
         self.text = Text(
             "", Screen.width + 400, Screen.height / 2 - 120, 84, "white", outline=5
@@ -712,8 +730,7 @@ class KillFeed:
         # The kill feed is text-only; keep a lightweight invisible anchor
         # for the existing slide-in positioning.
         self.panel = Box(
-            1, 1, (20, 20, 34), -150, self.TOP + 17,
-            alpha=0, border=0, radius=0
+            1, 1, (20, 20, 34), -150, self.TOP + 17, alpha=0, border=0, radius=0
         )
         self.panel.hide()
         # Each entry: [text, age, exiting, exit_progress]
@@ -815,8 +832,15 @@ class KillFeed:
 class MatchClock:
     def __init__(self):
         self.panel = Box(
-            280, 62, (20, 20, 34), Screen.width / 2, 32,
-            alpha=205, border=3, border_colour=(105, 100, 155), radius=12
+            280,
+            62,
+            (20, 20, 34),
+            Screen.width / 2,
+            32,
+            alpha=205,
+            border=3,
+            border_colour=(105, 100, 155),
+            radius=12,
         )
         self.text = Text("", Screen.width / 2, 30, 44, "white", outline=3)
 
