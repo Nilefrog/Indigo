@@ -138,8 +138,8 @@ class Grab(Move):
             t = self.target
             dx, dy = direction if direction is not None else (self.facing, -0.4)
             t.actionableTimer = 18
-            t.x_velocity = dx * 13
-            t.y_velocity = dy * 13
+            t.x_velocity = dx * 25
+            t.y_velocity = dy * 25
             t.NoGravTimer = 2 if dy < 0 else 0
             self.target = None
         self.end(recovery=12)
@@ -204,7 +204,7 @@ class ParryStrike(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.timer = 16
+        self.timer = 5
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 70, 54, (38, 0), 24, 18, 9, 20, 32)
         )
@@ -262,7 +262,7 @@ class Kick(Move):
             Hitbox(owner, 76, 52, (48, 0), 8, 15, 4, 10, 16)
         )
         self.hitbox.set_active(True)
-        owner.x_velocity = 14 * self.facing
+        owner.x_velocity = 3 * self.facing
         owner.y_velocity = 0
         owner.NoGravTimer = 6
 
@@ -428,8 +428,8 @@ class Alphonse(Player):
         def fire(owner):
             def airborne_bonus(target):
                 if target.coyote_time != COYOTE_TIME:
-                    target.actionableTimer += 6
-            self._fire_next(damage=4, kbx=10, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
+                    target.actionableTimer += 14
+            self._fire_next(damage=7, kbx=14, kby=5, speed=21, width=12, height=12, on_hit=airborne_bonus)
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0, on_fire=fire))
 
     def upward_slash(self):
@@ -444,7 +444,7 @@ class Alphonse(Player):
                 recovery=9,
                 damage=5,
                 knockbackx=9,
-                knockbacky=11,
+                knockbacky=16,
                 angle=65,
                 stun=11,
             )
