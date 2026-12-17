@@ -262,7 +262,7 @@ class Kick(Move):
             Hitbox(owner, 76, 52, (48, 0), 8, 15, 4, 10, 16)
         )
         self.hitbox.set_active(True)
-        owner.x_velocity = 3 * self.facing
+        owner.x_velocity = 2 * self.facing
         owner.y_velocity = 0
         owner.NoGravTimer = 6
 
