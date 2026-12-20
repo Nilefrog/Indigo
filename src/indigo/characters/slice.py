@@ -716,7 +716,7 @@ class Slice(Player):
     title = "Slice"
     blurb = "A blade fighter who builds a charged Down Heavy by landing hits."
 
-    CHARGE_MAX = 3
+    CHARGE_MAX = 7
     BAR_SIZE = 16
 
     def __init__(
@@ -817,10 +817,10 @@ class Slice(Player):
         self.hud_tick += 1
         grounded = self.coyote_time == COYOTE_TIME
         full = self.slice_charge >= self.CHARGE_MAX
-        ready = self.slice_charge >= (self.CHARGE_MAX if grounded else 2)
+        ready = self.slice_charge >= self.CHARGE_MAX
         shape = 0 if grounded else self.BAR_SIZE / 2
         for i, segment in enumerate(self.meter_segments):
-            segment.visible = grounded or i < 2
+            segment.visible = True
             segment.radius = shape
             if self.deny_timer > 0:
                 segment.colour = (235, 65, 65)
@@ -894,7 +894,7 @@ class Slice(Player):
         self.start_attack(SliceUpHeavy(self))
 
     def slice_down_b(self, grounded):
-        required = self.CHARGE_MAX if grounded else 2
+        required = self.CHARGE_MAX
         if self.slice_charge < required:
             self.deny_timer = 20
             return
