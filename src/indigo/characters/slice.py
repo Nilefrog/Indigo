@@ -154,7 +154,7 @@ class SliceChargedGroundSlide(Move):
         super().__init__(owner)
         self.timer = 20
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 76, 30, (38, 9), damage=8, kbx=11, kby=5, angle=15, stun=13)
+            Hitbox(owner, 76, 30, (38, 9), damage=8, kbx=14, kby=18, angle=55, stun=13)
         )
         self.hitbox.set_active(True)
         owner.x_velocity = 19 * self.facing
@@ -728,7 +728,6 @@ class Slice(Player):
             currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
         )
         self.slice_charge = 0
-        self.was_grounded = self.coyote_time == COYOTE_TIME
         self.slice_up_heavy_used = False
         self.side_heavy_used = False
         self.deny_timer = 0
@@ -746,12 +745,9 @@ class Slice(Player):
         super().handle_movement(currentLevel)
 
         grounded = self.coyote_time == COYOTE_TIME
-        if grounded != self.was_grounded:
-            self.slice_charge = 0
         if grounded:
             self.slice_up_heavy_used = False
             self.side_heavy_used = False
-        self.was_grounded = grounded
 
     # ---------------- bleed effect housekeeping ----------------
 
@@ -774,7 +770,6 @@ class Slice(Player):
         self.slice_up_heavy_used = False
         self.side_heavy_used = False
         super().reset_state()
-        self.was_grounded = self.coyote_time == COYOTE_TIME
 
     def cleanup(self):
         self.clear_effects()
