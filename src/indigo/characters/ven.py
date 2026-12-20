@@ -15,7 +15,7 @@ class BlastBouncer(Move):
         self.owner = owner
         self.sprite_name = sprite_name
         self._player_sprite_state = None
-        self.state, self.timer = "startup", 20
+        self.state, self.timer = "startup", 12
         self.hold_frames = 0
         self.fall_frames = 0
         self.rise = self.add_hitbox(
@@ -101,7 +101,7 @@ class GroundSlam(Move):
         self._player_sprite_state = None
         owner.x_velocity = 0
         self.right = self.add_hitbox(
-            Hitbox(owner, 40, 50, (25, -5), damage=7, kbx=10, kby=10, angle=80, stun=14)
+            Hitbox(owner, 40, 50, (25, -5), damage=7, kbx=10, kby=10, angle=80, stun=10)
         )
         self.left = self.add_hitbox(
             Hitbox(
@@ -168,6 +168,44 @@ class GroundSlam(Move):
             targets, 1
         )  # ...and this makes each one knock its victims AWAY from Ven
         self.left.check(targets, -1)
+
+
+
+class VenBackBlast(Move):
+    """A long backward blast dash with a compact hitbox left at its launch point."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.timer = 22
+        self.origin = (owner.x, owner.y)
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 54, 42, (0, 0), damage=7, kbx=18, kby=3, angle=0, stun=14)
+        )
+        self.hitbox.set_active(True)
+        owner.x_velocity = -20 * self.facing
+        owner.y_velocity = -2
+        owner.NoGravTimer = 2
+
+    def update(self, targets):
+        o = self.owner
+        self.timer -= 1
+        o.x_velocity = -20 * self.facing
+        o.y_velocity = -2
+        o.NoGravTimer = 2
+
+        if self.hitbox.active:
+            self.hitbox.place(self.origin[0], self.origin[1], self.facing)
+            self.hitbox.check(targets, self.facing)
+            if self.cancelled:
+                return
+            if self.timer <= 17:
+                self.hitbox.set_active(False)
+
+        if self.timer <= 0:
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 0
+            self.end(recovery=8)
 
 
 class Ven(Player):
@@ -382,49 +420,24 @@ class Ven(Player):
         )
         self.special_ammo -= 1
 
-    def back_blast(
-        self,
-    ):  # side + heavy: fire behind you and launch yourself the other way, fairly hard and fairly flat
-        def launch(owner):
-            owner.x_velocity = -11 * owner.facing
-            owner.y_velocity = -3
-            owner.NoGravTimer = (
-                8  # a few frames of no gravity keeps the launch sideways
-            )
-            Particles.burst(
-                owner.x,
-                owner.y,
-                count=10,
-                colour=[(220, 220, 220), (255, 200, 80)],
-                direction=90 if owner.facing > 0 else 270,
-                spread=40,
-                speed=(4, 9),
-                life=(8, 16),
-                size=(2, 4),
-                gravity=0,
-                drag=0.9,
-            )
-
-        self.start_attack(
-            Attack(
-                self,
-                1,
-                1,
-                (0, 0),
-                startup=4,
-                active=0,
-                recovery=14,
-                damage=0,
-                knockbackx=0,
-                knockbacky=0,
-                angle=0,
-                stun=0,
-                on_fire=launch,
-                sprite_name="ven_back_blast",
-                sprite_frames=22,
-            )
-        )
+    def back_blast(self):  # side + heavy: blast backwards in a long, flat dash
+        if self.special_ammo <= 0:
+            return
         self.special_ammo -= 1
+        Particles.burst(
+            self.x,
+            self.y,
+            count=10,
+            colour=[(220, 220, 220), (255, 200, 80)],
+            direction=90 if self.facing > 0 else 270,
+            spread=40,
+            speed=(4, 9),
+            life=(8, 16),
+            size=(2, 4),
+            gravity=0,
+            drag=0.9,
+        )
+        self.start_attack(VenBackBlast(self))
 
     # ---------------- LIGHT ----------------
 
@@ -449,7 +462,7 @@ class Ven(Player):
                 knockbackx=2,
                 knockbacky=6,
                 angle=80,
-                stun=60,
+                stun=45,
                 sprite_name="ven_breaker",
                 sprite_frames=29,
             )
@@ -466,8 +479,8 @@ class Ven(Player):
                 active=4,
                 recovery=8,
                 damage=5,
-                knockbackx=11,
-                knockbacky=7,
+                knockbackx=14,
+                knockbacky=9,
                 angle=5,
                 stun=10,
                 sprite_name="ven_blast",
@@ -484,9 +497,9 @@ class Ven(Player):
                 startup=3,
                 active=4,
                 recovery=2,
-                damage=3,
-                knockbackx=9,
-                knockbacky=9,
+                damage=5,
+                knockbackx=11,
+                knockbacky=11,
                 angle=25,
                 stun=10,
                 sprite_name="ven_punch",
@@ -504,8 +517,8 @@ class Ven(Player):
                 active=4,
                 recovery=9,
                 damage=5,
-                knockbackx=5,
-                knockbacky=11,
+                knockbackx=7,
+                knockbacky=14,
                 angle=90,
                 stun=12,
                 sprite_name="ven_volley",
