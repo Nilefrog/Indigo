@@ -1077,11 +1077,7 @@ class MrClaus(Player):
         )
         candidates = []
         for projectile in projectiles:
-            if (
-                not hasattr(projectile, "x")
-                or not hasattr(projectile, "y")
-                or getattr(projectile, "owner", None) is self
-            ):
+            if not hasattr(projectile, "x") or not hasattr(projectile, "y"):
                 continue
             dx = projectile.x - self.x
             dy = projectile.y - self.y
