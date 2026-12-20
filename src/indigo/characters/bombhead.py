@@ -39,8 +39,8 @@ class Blast:
             size,
             (0, 0),
             damage=damage,
-            kbx=kbx * 1.7,
-            kby=kby * 1.7,
+            kbx=kbx * 1.5,
+            kby=kby * 1.5,
             angle=angle,
             stun=stun,
             mode=mode,
@@ -289,7 +289,7 @@ class BombDash(Move):
         self.state, self.timer = "startup", 8
         self.connected = False
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 56, 44, (28, 0), damage=7, kbx=13, kby=5, angle=20, stun=18)
+            Hitbox(owner, 56, 44, (28, 0), damage=7, kbx=15, kby=6, angle=20, stun=18)
         )
         self.hitbox.on_hit = self._landed
 
