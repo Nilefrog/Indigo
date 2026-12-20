@@ -234,8 +234,9 @@ class GodhunterDownHeavy(Move):
         super().__init__(owner)
         self.timer = 20
         self.airborne = owner.coyote_time != COYOTE_TIME
-        self.hit_enabled = not owner.used_down_heavy
-        owner.used_down_heavy = True
+        self.hit_enabled = not self.airborne or not owner.used_down_heavy
+        if self.airborne and self.hit_enabled:
+            owner.used_down_heavy = True
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 94, 40, (43, 0), damage=8, kbx=16, kby=3, angle=0, stun=16)
         )
