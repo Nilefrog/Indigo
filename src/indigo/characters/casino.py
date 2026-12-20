@@ -562,6 +562,7 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self.slice_charge = Slice.CHARGE_MAX
         self.slice_up_heavy_used = False
+        self.used_down_heavy = False
         self.used_side_special = False
         self.hits_taken = 0
         self.snow_charge = 0
@@ -635,6 +636,7 @@ class Casino(Player):
         self.portal_cd = [0, 0]
         self.deny_timer = 0
         self.slice_charge = Slice.CHARGE_MAX
+        self.used_down_heavy = False
         self.hits_taken = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
 
@@ -870,6 +872,7 @@ class Casino(Player):
             self.used_side_special = False
             self.slice_charge = 0
             self.slice_up_heavy_used = False
+            self.used_down_heavy = False
             self.used_sleigh = False
             self.claus_dash_chain = 0
         self.was_grounded = grounded
