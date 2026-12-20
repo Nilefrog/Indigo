@@ -785,7 +785,7 @@ class Sion(Player):
 
     def low_slice(
         self,
-    ):  # down + light: a low slice ahead. If it connects, a wide thin hitbox appears on the victim a moment later
+    ):  # up + light: a wide horizontal slice that launches upward
         attack = Attack(
             self,
             width=50,
