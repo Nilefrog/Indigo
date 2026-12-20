@@ -23,10 +23,10 @@ from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
-from indigo.game.combat.projectile import Projectile
+from indigo.game.combat.projectile import Projectile, projectiles
 from indigo.game.player import COYOTE_TIME, Player
 from indigo.game.rng import sim_rng
-from indigo.GameSnake import Box, Particles, Screen, Sound, Stage, Text
+from indigo.GameSnake import Box, Particles, Screen, Sound, Stage, Text, Zone
 
 CASINO_COINS = 3  # coins on the meter
 CASINO_GOLD = (255, 205, 60)  # heads
