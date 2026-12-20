@@ -134,7 +134,7 @@ class Barrel:
         self.health_bar_fill = Box(28, 3, (100, 225, 135), x, y - 23, fixed=False)
         # contact damage while it's flying around. projectile=self means a parry bounces the barrel back instead of stunning Rex
         self.hit_jump = Hitbox(
-            owner, 30, 34, (0, 0), damage=1, kbx=2, kby=18, angle=90, stun=15
+            owner, 30, 34, (0, 0), damage=1, kbx=2, kby=25, angle=90, stun=15
         )
         self.hit_throw = Hitbox(
             owner, 32, 36, (0, 0), damage=8, kbx=9, kby=7, angle=30, stun=14
