@@ -189,7 +189,7 @@ class SpikeTentacle(Move):
             self.anchor = floor if floor is not None else owner.y + 13
             self.hitbox = self.add_hitbox(
                 Hitbox(
-                    owner, 32, 24, (0, 0), damage=8, kbx=3, kby=14, angle=88, stun=20
+                    owner, 44, 34, (0, 0), damage=8, kbx=3, kby=20, angle=88, stun=20
                 )
             )
         else:
@@ -197,7 +197,7 @@ class SpikeTentacle(Move):
             self.anchor = owner.y - 55
             self.hitbox = self.add_hitbox(
                 Hitbox(
-                    owner, 30, 24, (0, 0), damage=7, kbx=3, kby=13, angle=-80, stun=18
+                    owner, 42, 34, (0, 0), damage=7, kbx=3, kby=19, angle=-80, stun=18
                 )
             )
         self.total_frames = self.startup + self.active + self.recovery
@@ -216,7 +216,7 @@ class SpikeTentacle(Move):
                 gravity=0.05,
             )
         if 0 <= age < self.active:
-            height = min(220, 36 + 30 * age)  # much taller tentacle reach
+            height = min(260, 48 + 36 * age)  # much taller tentacle reach
             self.hitbox.set_active(True)
             self.hitbox.zone.height = height
             self.hitbox.zone.x = self.x
@@ -246,7 +246,7 @@ class TentacleBarrage(Move):
         for dy in self.ROWS:
             hb = self.add_hitbox(
                 Hitbox(
-                    owner, 20, 16, (30, dy), damage=5, kbx=11, kby=6, angle=20, stun=12
+                    owner, 20, 16, (30, dy), damage=5, kbx=15, kby=8, angle=20, stun=12
                 )
             )
             hb.already_hit = shared
@@ -280,7 +280,7 @@ class TentacleLift(Move):
         self.total_frames = self.STARTUP + self.ACTIVE + self.RECOVERY
         self.frame = 0
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 20, 20, (0, 24), damage=4, kbx=2, kby=8, angle=-80, stun=10)
+            Hitbox(owner, 20, 20, (0, 24), damage=4, kbx=2, kby=13, angle=-80, stun=10)
         )
         owner.lifts -= 1
 
@@ -450,6 +450,8 @@ class Watcher(Player):
         super().__init__(
             currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot
         )
+        self.max_dash_charges = 2
+        self.dash_charges = 2
         self.portals = PortalSet(self)
         portal_sets.append(self.portals)
         self.portal_cd = [0, 0]
