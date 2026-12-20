@@ -101,11 +101,11 @@ class GroundSlam(Move):
         self._player_sprite_state = None
         owner.x_velocity = 0
         self.right = self.add_hitbox(
-            Hitbox(owner, 40, 50, (25, -5), damage=7, kbx=10, kby=10, angle=80, stun=10)
+            Hitbox(owner, 40, 50, (25, -5), damage=7, kbx=13, kby=13, angle=80, stun=10)
         )
         self.left = self.add_hitbox(
             Hitbox(
-                owner, 40, 50, (-25, -5), damage=7, kbx=10, kby=10, angle=80, stun=14
+                owner, 40, 50, (-25, -5), damage=7, kbx=13, kby=13, angle=80, stun=10
             )
         )
         self.left.already_hit = (
@@ -194,8 +194,8 @@ class VenBackBlast(Move):
         o.NoGravTimer = 2
 
         if self.hitbox.active:
-            self.hitbox.place(self.origin[0], self.origin[1], self.facing)
-            self.hitbox.check(targets, self.facing)
+            self.hitbox.place(self.origin[0], self.origin[1], -self.facing)
+            self.hitbox.check(targets, -self.facing)
             if self.cancelled:
                 return
             if self.timer <= 17:
