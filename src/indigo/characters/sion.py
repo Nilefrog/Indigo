@@ -212,8 +212,27 @@ class ShadowRise(Move):
                 colour=SION_BLOOD,
             )
         )
+        # Keep the original vertical hitbox directly above Sion, and add the
+        # long horizontal slash at the same height with upward knockback.
+        self.slash = self.add_hitbox(
+            Hitbox(
+                owner,
+                420,
+                14,
+                (0, 0),
+                damage=7,
+                kbx=5,
+                kby=11,
+                angle=75,
+                stun=20,
+                colour=SION_BLOOD,
+            )
+        )
+        self.slash.already_hit = self.box.already_hit
         self.box.place(self.spot[0], self.spot[1], 1)
+        self.slash.place(self.spot[0], self.spot[1], 1)
         self.box.set_active(True)
+        self.slash.set_active(True)
         owner.rises -= 1
         owner.hold_still()
 
@@ -222,6 +241,7 @@ class ShadowRise(Move):
         self.frame += 1
         o.hold_still()
         self.box.check(targets, self.facing)
+        self.slash.check(targets, self.facing)
 
         if self.frame >= self.DELAY:
             for rise in range(
