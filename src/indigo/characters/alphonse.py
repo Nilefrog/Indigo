@@ -1,6 +1,7 @@
 import math
 
 import indigo.game.game as _game
+from indigo import MatchSystem as ms
 from indigo.characters.bombhead import Blast
 from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
@@ -65,7 +66,7 @@ class AlphonseRocket:
         self.home.effects.append(
             Blast(
                 self.owner, self.x, self.y, 112,
-                damage=10, kbx=9, kby=11, stun=18
+                damage=10, kbx=2, kby=3, stun=18
             )
         )
         Particles.burst(
@@ -82,6 +83,44 @@ class AlphonseRocket:
         self.done = True
         self.box.delete()
         self.zone.delete()
+
+
+
+class AlphonseBleed:
+    """A light bleed effect applied by Alphonse's knife slash."""
+
+    INTERVAL = 20
+    TICKS = 3
+
+    def __init__(self, owner, target):
+        self.owner, self.target = owner, target
+        self.timer = self.INTERVAL
+        self.ticks_left = self.TICKS
+        self.done = False
+
+    def update(self, targets):
+        if self.done:
+            return
+        if self.target not in targets:
+            self.delete()
+            return
+        self.timer -= 1
+        if self.timer > 0:
+            return
+        stats = getattr(self.target, "stats", None)
+        if stats is None or getattr(stats, "invuln", 0) <= 0:
+            self.target.health += 1
+            ms.record_hit(self.owner, self.target, 1)
+            from indigo.game.training import training_on_hit
+            training_on_hit(self.owner, self.target, 1)
+        self.ticks_left -= 1
+        if self.ticks_left <= 0:
+            self.delete()
+        else:
+            self.timer = self.INTERVAL
+
+    def delete(self):
+        self.done = True
 
 
 class SeekingProjectile(Projectile):
@@ -138,8 +177,8 @@ class Grab(Move):
             t = self.target
             dx, dy = direction if direction is not None else (self.facing, -0.4)
             t.actionableTimer = 18
-            t.x_velocity = dx * 25
-            t.y_velocity = dy * 25
+            t.x_velocity = dx * 21
+            t.y_velocity = dy * 21
             t.NoGravTimer = 2 if dy < 0 else 0
             self.target = None
         self.end(recovery=12)
@@ -204,20 +243,21 @@ class ParryStrike(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.timer = 5
+        self.timer = 12
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 70, 54, (38, 0), 24, 18, 9, 20, 32)
         )
         self.hitbox.set_active(True)
         owner.x_velocity = 17 * self.facing
         owner.y_velocity = 0
-        owner.NoGravTimer = 8
+        owner.NoGravTimer = 2
 
     def update(self, targets):
         o = self.owner
         self.timer -= 1
         o.x_velocity = 17 * self.facing
         o.y_velocity = 0
+        o.NoGravTimer = 2
         self.hitbox.place(o.x, o.y, self.facing)
         if self.hitbox.active:
             for target in targets:
@@ -244,11 +284,17 @@ class ParryStrike(Move):
                         )
                         o.on_parried(target)
                         target.on_parry_success()
+                        o.x_velocity = o.y_velocity = 0
+                        o.NoGravTimer = 2
                         self.end()
                         return
+                    o.x_velocity = o.y_velocity = 0
+                    o.NoGravTimer = 2
                     self.end(recovery=14)
                     return
         if self.timer <= 0:
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 2
             self.end(recovery=10)
 
 
@@ -259,7 +305,7 @@ class Kick(Move):
         super().__init__(owner)
         self.timer = 18
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 76, 52, (48, 0), 8, 15, 4, 10, 16)
+            Hitbox(owner, 76, 52, (48, 0), 8, 6, 3, 10, 16)
         )
         self.hitbox.set_active(True)
         owner.x_velocity = 2 * self.facing
@@ -459,7 +505,11 @@ class Alphonse(Player):
         self.start_attack(Headshot(self))
 
     def knife_slash(self):
-        self.start_attack(Attack(self, 62, 38, (38, 0), 3, 4, 8, 5, 12, 5, 12, 10))
+        attack = Attack(self, 62, 38, (38, 0), 3, 4, 8, 5, 12, 5, 12, 10)
+        attack.hitbox.on_hit = lambda target: self.effects.append(
+            AlphonseBleed(self, target)
+        )
+        self.start_attack(attack)
 
     # HEAVY
 
