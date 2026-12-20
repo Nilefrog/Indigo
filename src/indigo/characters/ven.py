@@ -402,7 +402,7 @@ class Ven(Player):
                     12,
                     12,
                     (0, 0),
-                    damage=4,
+                    damage=5,
                     kbx=7,
                     kby=4,
                     angle=15 + fan,
