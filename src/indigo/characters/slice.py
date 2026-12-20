@@ -604,11 +604,15 @@ class SliceOrbitDash(Move):
                         self.marker = None
                     self.end(recovery=6)
                 else:
-                    self.state = "missed"
                     o.NoGravTimer = 0
                     if self.marker is not None:
                         self.marker.delete()
                         self.marker = None
+                    if self.full_charge:
+                        o.neutral_heavy_locked = True
+                        self.end(recovery=0)
+                    else:
+                        self.state = "missed"
 
         elif self.state == "missed":
             # A miss cannot be repeated until Slice lands. Full Down-B charge removes
@@ -738,6 +742,7 @@ class Slice(Player):
         self.slice_charge = 0
         self.slice_up_heavy_used = False
         self.side_heavy_used = False
+        self.neutral_heavy_locked = False
         self.deny_timer = 0
         self.hud_tick = 0
         self.effects = []
@@ -766,6 +771,7 @@ class Slice(Player):
         if grounded:
             self.slice_up_heavy_used = False
             self.side_heavy_used = False
+            self.neutral_heavy_locked = False
 
     # ---------------- bleed effect housekeeping ----------------
 
@@ -787,6 +793,7 @@ class Slice(Player):
         self.deny_timer = 0
         self.slice_up_heavy_used = False
         self.side_heavy_used = False
+        self.neutral_heavy_locked = False
         super().reset_state()
 
     def cleanup(self):
@@ -798,7 +805,7 @@ class Slice(Player):
         colour = PLAYER_COLOURS[self.slot]
         self.meter_segments = []
         for i in range(self.CHARGE_MAX):
-            segment_x = x - 22 + i * 22
+            segment_x = x - ((self.CHARGE_MAX - 1) * 22) / 2 + i * 22
             segment = Box(
                 self.BAR_SIZE,
                 self.BAR_SIZE,
@@ -875,6 +882,8 @@ class Slice(Player):
     # ---------------- HEAVY ----------------
 
     def orbit_dash(self):
+        if self.neutral_heavy_locked:
+            return
         self.start_attack(SliceOrbitDash(self))
 
     def crosscut(self):
