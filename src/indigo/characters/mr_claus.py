@@ -552,19 +552,36 @@ class ClausSleighRide(Move):
 
 
 class ClausProjectileDash(Move):
-    """Dash to a hostile projectile, consume it, and leave a short damaging trail."""
+    """Snap-dash to a visible projectile and leave a damaging trail along the route."""
 
     def __init__(self, owner, target):
         super().__init__(owner)
         self.target = target
-        self.state, self.timer = "dash", 30
+        self.state = "dash"
         self.chain = owner.claus_dash_chain + 1
         self.hit_targets = set()
-        self.trails = []
         self.reached_target = False
+        self.start = (owner.x, owner.y)
+        self.destination = (target.x, target.y)
+        dx = self.destination[0] - self.start[0]
+        dy = self.destination[1] - self.start[1]
+        self.distance = math.hypot(dx, dy)
+        self.angle = math.degrees(math.atan2(-dy, dx))
+        segments = max(1, math.ceil(self.distance / 12))
+        self.path = [
+            (
+                self.start[0] + dx * (i / segments),
+                self.start[1] + dy * (i / segments),
+            )
+            for i in range(1, segments + 1)
+        ]
+        self.index = 0
+        self.timer = 4
+        self.points_per_frame = max(1, math.ceil(len(self.path) / self.timer))
+        owner.x_velocity = owner.y_velocity = 0
+        owner.NoGravTimer = 2
 
-    def _add_trail(self, targets, dx, dy):
-        angle = math.degrees(math.atan2(-dy, dx))
+    def _add_trail(self, targets, x, y):
         knockback = 7 + self.chain * 2
         hb = self.add_hitbox(
             Hitbox(
@@ -575,24 +592,15 @@ class ClausProjectileDash(Move):
                 damage=4,
                 kbx=knockback,
                 kby=knockback,
-                angle=angle,
+                angle=self.angle,
                 stun=10,
                 colour=claus_colour(self.owner),
             )
         )
         hb.set_active(True)
         hb.already_hit = self.hit_targets
-        self.trails.append([hb, self.owner.x, self.owner.y, 9])
-
-    def _tick_trails(self, targets):
-        for trail in self.trails[:]:
-            hb, x, y, life = trail
-            hb.place(x, y, 1)
-            hb.check(targets, 1)
-            trail[3] -= 1
-            if trail[3] <= 0:
-                hb.set_active(False)
-                self.trails.remove(trail)
+        hb.place(x, y, 1)
+        hb.check(targets, 1)
 
     def _consume_target(self):
         target = self.target
@@ -605,30 +613,33 @@ class ClausProjectileDash(Move):
 
     def update(self, targets):
         o = self.owner
-        if self.state == "dash":
-            if self.target not in projectiles:
-                self.state, self.timer = "recovery", 4
-            else:
-                dx = self.target.x - o.x
-                dy = self.target.y - o.y
-                distance = math.hypot(dx, dy) or 1
-                o.x_velocity = dx / distance * 18
-                o.y_velocity = dy / distance * 18
-                o.NoGravTimer = 2
-                self._add_trail(targets, dx, dy)
-                self.timer -= 1
-                if distance <= 28:
-                    self._consume_target()
-                    o.claus_dash_chain = self.chain
-                    self.reached_target = True
-                    self.state, self.timer = "recovery", 9
-                elif self.timer <= 0:
-                    self.state, self.timer = "recovery", 4
-        self._tick_trails(targets)
-        if self.state == "recovery":
-            self.timer -= 1
-            if self.timer <= 0:
-                self.end(recovery=4)
+        if self.state != "dash":
+            return
+        if self.target not in projectiles:
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 0
+            self.end(recovery=4)
+            return
+
+        o.x_velocity = o.y_velocity = 0
+        o.NoGravTimer = 2
+        stop = min(len(self.path), self.index + self.points_per_frame)
+        while self.index < stop:
+            x, y = self.path[self.index]
+            o.x, o.y = x, y
+            self._add_trail(targets, x, y)
+            self.index += 1
+
+        self.timer -= 1
+        if self.index >= len(self.path) or self.timer <= 0:
+            o.x, o.y = self.destination
+            self._consume_target()
+            o.claus_dash_chain = self.chain
+            self.reached_target = True
+            o.x_velocity = o.y_velocity = 0
+            o.NoGravTimer = 0
+            self.end(recovery=4)
+
 
 
 class ClausSackCapture(Move):
@@ -1035,16 +1046,53 @@ class MrClaus(Player):
             self.actionable = False
         return True
 
+    def _projectile_path_clear(self, target_x, target_y):
+        """Avoid dashing through walls or floors to reach a projectile."""
+        level = _game.level
+        if level is None:
+            return True
+        dx, dy = target_x - self.x, target_y - self.y
+        distance = math.hypot(dx, dy)
+        steps = max(1, math.ceil(distance / 8))
+        for i in range(1, steps):
+            fraction = i / steps
+            x = self.x + dx * fraction
+            y = self.y + dy * fraction
+            if any(
+                level.is_solid(x + ox, y + oy)
+                for ox, oy in ((0, 0), (-8, 0), (8, 0), (0, -10), (0, 10))
+            ):
+                return False
+        return True
+
     def side_heavy(self):
         if self.claus_dash_cooldown > 0:
             return
-        target = min(
-            (p for p in projectiles if hasattr(p, "x") and hasattr(p, "y")),
-            key=lambda p: math.hypot(p.x - self.x, p.y - self.y),
-            default=None,
+        held_direction = (
+            -1 if self.held("left")
+            else 1 if self.held("right")
+            else self.facing
         )
-        if target is None:
+        candidates = []
+        for projectile in projectiles:
+            if (
+                not hasattr(projectile, "x")
+                or not hasattr(projectile, "y")
+                or getattr(projectile, "owner", None) is self
+            ):
+                continue
+            dx = projectile.x - self.x
+            dy = projectile.y - self.y
+            distance = math.hypot(dx, dy)
+            if not self._projectile_path_clear(projectile.x, projectile.y):
+                continue
+            direction_match = dx == 0 or (1 if dx > 0 else -1) == held_direction
+            # Prefer the held direction, but a sufficiently closer projectile wins.
+            score = distance * (0.78 if direction_match else 1.25)
+            candidates.append((score, projectile))
+        if not candidates:
             return
+        target = min(candidates, key=lambda item: item[0])[1]
         self.claus_dash_cooldown = 12
         self.start_attack(ClausProjectileDash(self, target))
 
