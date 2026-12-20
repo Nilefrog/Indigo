@@ -177,6 +177,8 @@ class VenBackBlast(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.timer = 22
+        self.sprite_name = "ven_back_blast"
+        self._player_sprite_state = None
         self.origin = (owner.x, owner.y)
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 54, 42, (0, 0), damage=7, kbx=18, kby=3, angle=0, stun=14)
@@ -186,8 +188,25 @@ class VenBackBlast(Move):
         owner.y_velocity = -2
         owner.NoGravTimer = 2
 
+    def _restore_player_sprite(self):
+        if self._player_sprite_state is not None:
+            self.owner._costumes, self.owner.name, self.owner.costume = (
+                self._player_sprite_state
+            )
+            self._player_sprite_state = None
+
+    def cancel(self):
+        self._restore_player_sprite()
+        super().cancel()
+
     def update(self, targets):
         o = self.owner
+        if self._player_sprite_state is None:
+            self._player_sprite_state = (o._costumes, o.name, o.costume)
+            o._costumes = o._load_costumes(self.sprite_name)
+            o.name = self.sprite_name
+            o.costume = 0
+        o.direction = 90 if self.facing > 0 else 270
         self.timer -= 1
         o.x_velocity = -20 * self.facing
         o.y_velocity = -2
