@@ -4,9 +4,10 @@ import indigo.game.game as _game
 from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
+from indigo.characters.bombhead import Blast
 from indigo.game.combat.projectile import Projectile, projectiles
 from indigo.game.player import COYOTE_TIME, RIPOSTE_RANGE_X, RIPOSTE_RANGE_Y, Player
-from indigo.GameSnake import Particles, Screen, Stage, Text
+from indigo.GameSnake import Box, Particles, Screen, Stage, Text
 
 
 class GodhunterSpike:
@@ -18,7 +19,7 @@ class GodhunterSpike:
         self.age = 0
         self.erupting = False
         self.hitbox = Hitbox(
-            owner, 24, 24, (0, 0), damage=4, kbx=5, kby=4, angle=18, stun=12
+            owner, 24, 24, (0, 0), damage=4, kbx=7, kby=6, angle=18, stun=12
         )
         self.hitbox.set_active(True)
         self.done = False
@@ -71,6 +72,57 @@ class GodhunterSpike:
     def delete(self):
         self.hitbox.delete()
         self.done = True
+
+
+
+class GodhunterExplosive:
+    """A small dropped charge that bursts on contact with a fighter or the floor."""
+
+    def __init__(self, owner, x, y, vx, vy):
+        self.owner = owner
+        self.x, self.y = x, y
+        self.vx, self.vy = vx, vy
+        self.timer = 90
+        self.done = False
+        self.box = Box(
+            10, 10, (70, 70, 75), x, y,
+            border=2, border_colour=(220, 220, 225), radius=3, fixed=False
+        )
+
+    def update(self, targets):
+        if self.done:
+            return
+        old_x, old_y = self.x, self.y
+        self.x += self.vx
+        self.y += self.vy
+        self.vy = min(self.vy + 0.35, 8)
+        self.box.go_to(self.x, self.y)
+        rect = self.box._hitbox_rect()
+        touched_enemy = any(
+            target._hitbox_rect().colliderect(rect) for target in targets
+        )
+        level = _game.level
+        touched_floor = level is not None and (
+            level.is_solid(self.x, self.y + 5)
+            or level.is_solid(self.x, self.y)
+        )
+        self.timer -= 1
+        if touched_enemy or touched_floor or self.timer <= 0:
+            self.owner.effects.append(
+                Blast(self.owner, self.x, self.y, 44, damage=3, kbx=3, kby=4, stun=8, life=3)
+            )
+            Particles.burst(
+                self.x, self.y, count=8,
+                colour=[(185, 185, 195), (90, 90, 100)],
+                speed=(1, 3), life=(8, 16), size=(2, 4), gravity=0.08
+            )
+            self.delete()
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        self.box.delete()
 
 
 class GodhunterTeleportDive(Move):
@@ -132,9 +184,11 @@ class GodhunterSideCharge(Move):
         super().__init__(owner)
         self.timer = 0
         self.distance = 0
+        self.dragged_targets = set()
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 78, 42, (38, 0), damage=9, kbx=17, kby=6, angle=12, stun=18)
         )
+        self.hitbox.on_hit = lambda target: self.dragged_targets.add(target)
         self.hitbox.set_active(True)
         owner.x_velocity = 0
         owner.y_velocity = 0
@@ -150,56 +204,68 @@ class GodhunterSideCharge(Move):
             self.hitbox.check(targets, self.facing)
             if self.cancelled:
                 return
+            for target in tuple(self.dragged_targets):
+                if target not in targets:
+                    self.dragged_targets.discard(target)
+                    continue
+                target.x = o.x + 42 * self.facing
+                target.y = o.y
+                target.x_velocity = o.x_velocity
+                target.y_velocity = 0
+                target.NoGravTimer = 2
             self.distance += 1
             self.timer += 1
         else:
             o.x_velocity = 0
             o.y_velocity = 0
             o.NoGravTimer = 0
+            for target in self.dragged_targets:
+                target.x_velocity = 12 * self.facing
+                target.y_velocity = -2
+                target.NoGravTimer = 0
             self.hitbox.set_active(False)
             self.end(recovery=10)
 
 
 class GodhunterDownHeavy(Move):
-    """Rise, then make a wide horizontal strike on the way down."""
+    """A flat sliding strike. Air activation also drops three small contact explosives."""
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.state, self.timer = "windup", 6
+        self.timer = 20
+        self.airborne = owner.coyote_time != COYOTE_TIME
+        self.hit_enabled = not owner.used_down_heavy
+        owner.used_down_heavy = True
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 116, 48, (0, 20), damage=11, kbx=15, kby=8, angle=8, stun=20)
+            Hitbox(owner, 94, 40, (43, 0), damage=8, kbx=16, kby=3, angle=0, stun=16)
         )
-        owner.x_velocity = owner.y_velocity = 0
+        self.hitbox.set_active(self.hit_enabled)
+        if self.airborne:
+            for offset, vx in ((-12, -3), (0, 0), (12, 3)):
+                owner.effects.append(
+                    GodhunterExplosive(owner, owner.x + offset, owner.y + 13, vx, 1)
+                )
+        owner.x_velocity = 18 * self.facing
+        owner.y_velocity = 0
         owner.NoGravTimer = 2
 
     def update(self, targets):
         o = self.owner
-        if self.state == "windup":
-            o.x_velocity = o.y_velocity = 0
-            o.NoGravTimer = 2
-            self.timer -= 1
-            if self.timer <= 0:
-                self.state, self.timer = "rise", 12
-                o.y_velocity = -15
-                o.NoGravTimer = 2
-        elif self.state == "rise":
-            o.y_velocity = -15
-            o.NoGravTimer = 2
-            self.timer -= 1
-            if self.timer <= 0:
-                self.state, self.timer = "fall", 50
-                o.y_velocity = 13
-                o.NoGravTimer = 0
-                self.hitbox.set_active(True)
-        else:
+        o.x_velocity = 18 * self.facing
+        o.y_velocity = 0
+        o.NoGravTimer = 2
+        if self.hit_enabled:
             self.hitbox.place(o.x, o.y, self.facing)
             self.hitbox.check(targets, self.facing)
             if self.cancelled:
                 return
-            self.timer -= 1
-            if o.coyote_time == COYOTE_TIME or self.timer <= 0:
-                self.hitbox.set_active(False)
-                self.end(recovery=12)
+        self.timer -= 1
+        if self.timer <= 0:
+            self.hitbox.set_active(False)
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 0
+            self.end(recovery=12)
 
 
 class GodhunterAerialDownHeavy(Move):
@@ -308,6 +374,8 @@ class Godhunter(Player):
         self.hits_taken = 0
         self.used_up_special = False
         self.used_side_special = False
+        self.used_down_heavy = False
+        self.effects = []
         self.hits_left_hud = None
 
     def make_hud(self, x, y):
@@ -329,6 +397,7 @@ class Godhunter(Player):
         if landed:
             self.used_up_special = False
             self.used_side_special = False
+            self.used_down_heavy = False
 
     def on_hit(self):
         super().on_hit()
@@ -337,13 +406,31 @@ class Godhunter(Player):
             self.force_ko = True
 
     def reset_state(self):
+        self.clear_effects()
         super().reset_state()
         self.hits_taken = 0
         self.used_up_special = False
         self.used_side_special = False
+        self.used_down_heavy = False
 
     def should_die(self):
         return self.hits_taken >= self.MAX_HITS
+
+
+    def update_attack(self, targets):
+        super().update_attack(targets)
+        for effect in self.effects[:]:
+            effect.update(targets)
+            if effect.done:
+                self.effects.remove(effect)
+
+    def clear_effects(self):
+        for effect in self.effects:
+            effect.delete()
+        self.effects.clear()
+
+    def cleanup(self):
+        self.clear_effects()
 
     def try_riposte(self, targets):
         near = [
@@ -398,10 +485,10 @@ class Godhunter(Player):
     # ---------------- LIGHT ----------------
 
     def up_slash(self):
-        self.start_attack(Attack(self, 52, 86, (8, -42), 4, 5, 9, 6, 6, 12, 90, 12))
+        self.start_attack(Attack(self, 52, 86, (8, -42), 4, 5, 9, 6, 8, 15, 90, 12))
 
     def side_slash(self):
-        self.start_attack(Attack(self, 68, 38, (34, 0), 3, 4, 8, 5, 13, 6, 20, 10))
+        self.start_attack(Attack(self, 68, 38, (34, 0), 3, 4, 8, 5, 16, 8, 20, 10))
 
     def spike_burst(self):
         def fire(owner):
@@ -421,16 +508,22 @@ class Godhunter(Player):
         )
 
     def pull_shot(self):
+        """Grounded down-light: fire a short projectile that teleports Godhunter on fighter contact."""
         def fire(owner):
-            hb = Hitbox(owner, 22, 22, (0, 0), damage=4, kbx=4, kby=4, angle=0, stun=14)
+            def teleport(target):
+                old_x, old_y = owner.x, owner.y
+                owner.x = target.x - 34 * owner.facing
+                owner.y = target.y
+                if _game.level is not None and _game.level.touching(owner):
+                    owner.x = target.x + 34 * owner.facing
+                    if _game.level.touching(owner):
+                        owner.x, owner.y = old_x, old_y
+                        return
+                owner.x_velocity = owner.y_velocity = 0
+                owner.NoGravTimer = 3
 
-            def pull(target):
-                dx, dy = owner.x - target.x, owner.y - target.y
-                dist = math.hypot(dx, dy) or 1
-                target.x_velocity = dx / dist * 12
-                target.y_velocity = dy / dist * 12
-
-            hb.on_hit = pull
+            hb = Hitbox(owner, 22, 22, (0, 0), damage=4, kbx=7, kby=6, angle=0, stun=12)
+            hb.on_hit = teleport
             Projectile(
                 owner.x + 18 * owner.facing,
                 owner.y,
@@ -447,26 +540,28 @@ class Godhunter(Player):
         )
 
     def dive_slash(self):
+        """Aerial down-light: a straightforward downward pogo strike."""
         def bounce(owner):
-            owner.y_velocity = -13
+            owner.x_velocity = 0
+            owner.y_velocity = -14
             owner.NoGravTimer = 0
-            for fan in (-24, -8, 8, 24):
-                hb = Hitbox(
-                    owner, 14, 14, (0, 0), damage=3, kbx=3, kby=7, angle=88, stun=10
-                )
-                Projectile(
-                    owner.x,
-                    owner.y + 8,
-                    owner.facing,
-                    speed=5,
-                    lifetime=24,
-                    hitbox=hb,
-                    angle=fan,
-                    gravity=0.16,
-                )
 
         self.start_attack(
-            Attack(self, 58, 48, (0, 28), 3, 8, 10, 6, 7, 12, 15, 12, on_connect=bounce)
+            Attack(
+                self,
+                width=54,
+                height=42,
+                offset=(0, 27),
+                startup=2,
+                active=5,
+                recovery=8,
+                damage=6,
+                knockbackx=2,
+                knockbacky=24,
+                angle=-90,
+                stun=14,
+                on_connect=bounce,
+            )
         )
 
     # ---------------- HEAVY ----------------
@@ -507,4 +602,4 @@ class Godhunter(Player):
         self.start_attack(GodhunterDownHeavy(self))
 
     def aerial_dive(self):
-        self.start_attack(GodhunterAerialDownHeavy(self))
+        self.start_attack(GodhunterDownHeavy(self))
