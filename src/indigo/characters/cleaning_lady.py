@@ -18,7 +18,7 @@ class Lunge(Move):
         super().__init__(owner)
         self.state, self.timer = "startup", 14
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 50, 44, (24, 0), damage=7, kbx=5, kby=4, angle=15, stun=50)
+            Hitbox(owner, 50, 44, (24, 0), damage=7, kbx=14, kby=6, angle=15, stun=25)
         )
 
     def update(self, targets):
@@ -34,7 +34,7 @@ class Lunge(Move):
                 self.hitbox.set_active(True)
 
         elif self.state == "dash":  # short, flat, fast
-            o.x_velocity = 13 * self.facing
+            o.x_velocity = 20 * self.facing
             o.y_velocity = 0
             o.NoGravTimer = 2
             if self.timer <= 0:
