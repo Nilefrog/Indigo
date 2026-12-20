@@ -172,11 +172,12 @@ class GroundSlam(Move):
 
 
 class VenBackBlast(Move):
-    """A long backward blast dash with a compact hitbox left at its launch point."""
+    """A backward blast launch that can travel farther when the heavy button is held."""
 
     def __init__(self, owner):
         super().__init__(owner)
         self.timer = 22
+        self.hold_frames = 0
         self.sprite_name = "ven_back_blast"
         self._player_sprite_state = None
         self.origin = (owner.x, owner.y)
@@ -184,9 +185,11 @@ class VenBackBlast(Move):
             Hitbox(owner, 54, 42, (0, 0), damage=7, kbx=18, kby=3, angle=0, stun=14)
         )
         self.hitbox.set_active(True)
-        owner.x_velocity = -20 * self.facing
-        owner.y_velocity = -2
-        owner.NoGravTimer = 2
+
+        # Preserve the original Back Blast launch impulse and short gravity pause.
+        owner.x_velocity = -11 * self.facing
+        owner.y_velocity = -3
+        owner.NoGravTimer = 8
 
     def _restore_player_sprite(self):
         if self._player_sprite_state is not None:
@@ -208,9 +211,12 @@ class VenBackBlast(Move):
             o.costume = 0
         o.direction = 90 if self.facing > 0 else 270
         self.timer -= 1
-        o.x_velocity = -20 * self.facing
-        o.y_velocity = -2
-        o.NoGravTimer = 2
+
+        # Holding heavy extends the horizontal burst beyond its normal launch distance.
+        if self.timer <= 14 and self.hold_frames < 12 and o.held("heavy"):
+            self.hold_frames += 1
+            o.x_velocity = -11 * self.facing
+            o.NoGravTimer = 2
 
         if self.hitbox.active:
             self.hitbox.place(self.origin[0], self.origin[1], -self.facing)
@@ -221,10 +227,9 @@ class VenBackBlast(Move):
                 self.hitbox.set_active(False)
 
         if self.timer <= 0:
-            o.x_velocity = 0
-            o.y_velocity = 0
-            o.NoGravTimer = 0
-            self.end(recovery=8)
+            # Do not cancel the launch momentum: the original move let Ven carry on.
+            self._restore_player_sprite()
+            self.end(recovery=14)
 
 
 class Ven(Player):
