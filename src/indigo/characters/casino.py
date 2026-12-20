@@ -841,6 +841,7 @@ class Casino(Player):
         self.rises = SION_MAX_RISES
         self.slice_charge = Slice.CHARGE_MAX
         self.slice_up_heavy_used = False
+        self.used_down_heavy = False
         self.used_side_special = False
         self.hits_taken = 0
         self.snow_charge = 0
