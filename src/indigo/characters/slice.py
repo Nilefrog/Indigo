@@ -67,7 +67,7 @@ class SliceDashEcho:
         self.owner = owner
         self.path = list(path)
         self.facing = facing
-        self.delay = 150
+        self.delay = 12
         self.index = 0
         self.done = not self.path
         self.hitbox = Hitbox(
@@ -105,6 +105,7 @@ class SliceSideDash(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state = "stall"
+        self.started_grounded = owner.coyote_time == COYOTE_TIME
         self.timer = 5
         self.dash_timer = 13
         self.path = [(owner.x, owner.y)]
@@ -122,6 +123,7 @@ class SliceSideDash(Move):
             o.x_velocity = 0
             o.y_velocity = 0
             o.NoGravTimer = 2
+            o._refresh_grounded_during_slice_move(self.started_grounded)
             self.timer -= 1
             if self.timer <= 0:
                 self.state = "dash"
@@ -131,6 +133,7 @@ class SliceSideDash(Move):
             o.x_velocity = 22 * self.facing
             o.y_velocity = 0
             o.NoGravTimer = 2
+            o._refresh_grounded_during_slice_move(self.started_grounded)
             self.path.append((o.x, o.y))
             self.hitbox.place(o.x, o.y, self.facing)
             self.hitbox.check(targets, self.facing)
@@ -152,6 +155,7 @@ class SliceChargedGroundSlide(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
+        self.started_grounded = owner.coyote_time == COYOTE_TIME
         self.timer = 20
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 76, 30, (38, 9), damage=8, kbx=14, kby=18, angle=55, stun=13)
@@ -166,6 +170,7 @@ class SliceChargedGroundSlide(Move):
         o.x_velocity = 19 * self.facing
         o.y_velocity = 0
         o.NoGravTimer = 2
+        o._refresh_grounded_during_slice_move(self.started_grounded)
         self.hitbox.place(o.x, o.y, self.facing)
         hit = self.hitbox.check(targets, self.facing)
         if self.cancelled:
@@ -434,6 +439,7 @@ class SliceOrbitDash(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state = "aim"
+        self.started_grounded = owner.coyote_time == COYOTE_TIME
         self.full_charge = owner.slice_charge >= owner.CHARGE_MAX
         self.direction = (float(self.facing), 0.0)
         self.just_started = True
@@ -550,6 +556,7 @@ class SliceOrbitDash(Move):
         o.x_velocity = 0
         o.y_velocity = 0
         o.NoGravTimer = 0
+        o._refresh_grounded_during_slice_move(self.started_grounded)
         self.linger_timer = self.TRAIL_LINGER
         self.state = "linger"
         if self.marker is not None:
@@ -563,6 +570,7 @@ class SliceOrbitDash(Move):
             o.x_velocity = 0
             o.y_velocity = 0
             o.NoGravTimer = 2
+            o._refresh_grounded_during_slice_move(self.started_grounded)
             self._read_direction()
             self._place_marker()
 
@@ -738,6 +746,16 @@ class Slice(Player):
 
     def on_dealt_hit(self, damage, target):
         self.slice_charge = min(self.CHARGE_MAX, self.slice_charge + 1)
+
+    def _refresh_grounded_during_slice_move(self, started_grounded):
+        """Keep a floor dash grounded while gravity is locked, but not after leaving a ledge."""
+        if not started_grounded or _game.level is None:
+            return
+
+        foot_y = self.y + 13
+        floor_y = floor_below(self.x, foot_y, limit=20)
+        if floor_y is not None and abs(floor_y - foot_y) <= 12:
+            self.coyote_time = COYOTE_TIME
 
     def handle_movement(self, currentLevel):
         if self.deny_timer > 0:
