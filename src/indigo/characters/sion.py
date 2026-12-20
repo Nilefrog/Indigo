@@ -648,9 +648,9 @@ class Sion(Player):
             if down:
                 self.dive_slice()
             elif up:
-                self.upper_slice()
-            elif side:
                 self.low_slice()
+            elif side:
+                self.slash()
             else:
                 # Neutral light: riposte if someone nearby was just parried, otherwise charge the new slash.
                 if not self.try_riposte(targets):
