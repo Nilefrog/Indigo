@@ -92,7 +92,6 @@ class GodhunterExplosive:
     def update(self, targets):
         if self.done:
             return
-        old_x, old_y = self.x, self.y
         self.x += self.vx
         self.y += self.vy
         self.vy = min(self.vy + 0.35, 8)
