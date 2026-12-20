@@ -434,6 +434,7 @@ class SliceOrbitDash(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state = "aim"
+        self.full_charge = owner.slice_charge >= owner.CHARGE_MAX
         self.direction = (float(self.facing), 0.0)
         self.just_started = True
         self.dash_hitboxes = []
@@ -886,9 +887,6 @@ class Slice(Player):
             return
         self.slice_charge = 0
         if grounded:
-            if self.slice_charge >= self.CHARGE_MAX:
-                self.start_attack(SliceChargedGroundSlide(self))
-                return
             self.start_attack(
                 Attack(
                     self,
