@@ -22,8 +22,9 @@ class SliceBleed:
     INTERVAL = 20
     TICKS = 3
 
-    def __init__(self, owner, target):
+    def __init__(self, owner, target, damage=None):
         self.owner, self.target = owner, target
+        self.damage = self.DAMAGE if damage is None else damage
         self.timer = self.INTERVAL
         self.ticks_left = self.TICKS
         self.done = False
@@ -41,12 +42,12 @@ class SliceBleed:
 
         stats = getattr(self.target, "stats", None)
         if stats is None or getattr(stats, "invuln", 0) <= 0:
-            self.target.health += self.DAMAGE
+            self.target.health += self.damage
             # Keep damage / KO credit accurate without invoking the character-hit passive.
-            ms.record_hit(self.owner, self.target, self.DAMAGE)
+            ms.record_hit(self.owner, self.target, self.damage)
             from indigo.game.training import training_on_hit
 
-            training_on_hit(self.owner, self.target, self.DAMAGE)
+            training_on_hit(self.owner, self.target, self.damage)
 
         self.ticks_left -= 1
         if self.ticks_left <= 0:
@@ -56,6 +57,126 @@ class SliceBleed:
 
     def delete(self):
         self.done = True
+
+
+
+class SliceDashEcho:
+    """After a delay, replay Slice's dash path as one travelling horizontal hitbox."""
+
+    def __init__(self, owner, path, facing):
+        self.owner = owner
+        self.path = list(path)
+        self.facing = facing
+        self.delay = 150
+        self.index = 0
+        self.done = not self.path
+        self.hitbox = Hitbox(
+            owner, 46, 34, (0, 0), damage=6, kbx=18, kby=3, angle=0, stun=13
+        )
+        self.hitbox.set_active(False)
+
+    def update(self, targets):
+        if self.done:
+            return
+        if self.delay > 0:
+            self.delay -= 1
+            return
+        if self.index >= len(self.path):
+            self.delete()
+            return
+        x, y = self.path[self.index]
+        self.hitbox.set_active(True)
+        self.hitbox.place(x, y, self.facing)
+        self.hitbox.check(targets, self.facing)
+        self.index += 1
+        if self.index >= len(self.path):
+            self.delete()
+
+    def delete(self):
+        if self.done:
+            return
+        self.done = True
+        self.hitbox.delete()
+
+
+class SliceSideDash(Move):
+    """Side-heavy: briefly stalls, then dashes forward. A full Down-B charge leaves a delayed echo."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state = "stall"
+        self.timer = 5
+        self.dash_timer = 13
+        self.path = [(owner.x, owner.y)]
+        self.full_charge = owner.slice_charge >= owner.CHARGE_MAX
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 74, 42, (39, 0), damage=7, kbx=15, kby=4, angle=8, stun=14)
+        )
+        owner.x_velocity = 0
+        owner.y_velocity = 0
+        owner.NoGravTimer = 2
+
+    def update(self, targets):
+        o = self.owner
+        if self.state == "stall":
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state = "dash"
+                self.hitbox.set_active(True)
+
+        if self.state == "dash":
+            o.x_velocity = 22 * self.facing
+            o.y_velocity = 0
+            o.NoGravTimer = 2
+            self.path.append((o.x, o.y))
+            self.hitbox.place(o.x, o.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            if self.cancelled:
+                return
+            self.dash_timer -= 1
+            if self.dash_timer <= 0:
+                self.hitbox.set_active(False)
+                o.x_velocity = 0
+                o.y_velocity = 0
+                o.NoGravTimer = 0
+                if self.full_charge:
+                    o.effects.append(SliceDashEcho(o, self.path, self.facing))
+                self.end(recovery=10)
+
+
+class SliceChargedGroundSlide(Move):
+    """Full-charge grounded down-light becomes a long low slide that stops on contact."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.timer = 20
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 76, 30, (38, 9), damage=8, kbx=11, kby=5, angle=15, stun=13)
+        )
+        self.hitbox.set_active(True)
+        owner.x_velocity = 19 * self.facing
+        owner.y_velocity = 0
+        owner.NoGravTimer = 2
+
+    def update(self, targets):
+        o = self.owner
+        o.x_velocity = 19 * self.facing
+        o.y_velocity = 0
+        o.NoGravTimer = 2
+        self.hitbox.place(o.x, o.y, self.facing)
+        hit = self.hitbox.check(targets, self.facing)
+        if self.cancelled:
+            return
+        self.timer -= 1
+        if hit or self.timer <= 0:
+            self.hitbox.set_active(False)
+            o.x_velocity = 0
+            o.y_velocity = 0
+            o.NoGravTimer = 0
+            self.end(recovery=8)
 
 
 class SliceGroundStab(Move):
@@ -209,13 +330,26 @@ class SliceUpHeavy(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state, self.timer = "rise", 9
+        self.charged = owner.slice_charge >= owner.CHARGE_MAX
+        self.dragged_targets = set()
         self.dash_direction = owner.facing
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 62, 72, (0, -4), damage=7, kbx=8, kby=13, angle=80, stun=15)
         )
         self.dash_hitbox = self.add_hitbox(
-            Hitbox(owner, 72, 42, (30, 0), damage=8, kbx=13, kby=7, angle=20, stun=14)
+            Hitbox(
+                owner,
+                92 if self.charged else 72,
+                46 if self.charged else 42,
+                (44 if self.charged else 30, 0),
+                damage=8,
+                kbx=16 if self.charged else 13,
+                kby=7,
+                angle=8 if self.charged else 20,
+                stun=16 if self.charged else 14,
+            )
         )
+        self.dash_hitbox.on_hit = lambda target: self.dragged_targets.add(target)
         self.hitbox.set_active(True)
         owner.x_velocity = 0
         owner.y_velocity = -20
@@ -253,22 +387,37 @@ class SliceUpHeavy(Move):
                     self.dash_direction = -1
                 elif o.held("right"):
                     self.dash_direction = 1
-                self.state, self.timer = "dash", 9
+                self.state, self.timer = "dash", 18 if self.charged else 9
 
         elif self.state == "dash":
-            o.x_velocity = 18 * self.dash_direction
+            dash_speed = 25 if self.charged else 18
+            o.x_velocity = dash_speed * self.dash_direction
             o.y_velocity = 0
             o.NoGravTimer = 2
             self.dash_hitbox.place(o.x, o.y, self.dash_direction)
             self.dash_hitbox.check(targets, self.dash_direction)
             if self.cancelled:
                 return
+            if self.charged:
+                for target in tuple(self.dragged_targets):
+                    if target not in targets:
+                        self.dragged_targets.discard(target)
+                        continue
+                    target.x = o.x + 42 * self.dash_direction
+                    target.y = o.y
+                    target.x_velocity = o.x_velocity
+                    target.y_velocity = 0
+                    target.NoGravTimer = 2
             self.timer -= 1
             if self.timer <= 0:
                 self.dash_hitbox.set_active(False)
                 o.x_velocity = 0
                 o.y_velocity = 0
                 o.NoGravTimer = 0
+                for target in self.dragged_targets:
+                    target.x_velocity = 14 * self.dash_direction
+                    target.y_velocity = -2
+                    target.NoGravTimer = 0
                 self.end(recovery=14)
 
 
@@ -440,6 +589,7 @@ class SliceOrbitDash(Move):
                     # A confirmed hit ends this use of Neutral Heavy. The player
                     # can press Neutral Heavy again to start a fresh dash.
                     o.NoGravTimer = 0
+                    o.side_heavy_used = False
                     if self.marker is not None:
                         self.marker.delete()
                         self.marker = None
@@ -452,9 +602,10 @@ class SliceOrbitDash(Move):
                         self.marker = None
 
         elif self.state == "missed":
-            # A miss cannot be repeated until Slice lands.
+            # A miss cannot be repeated until Slice lands. Full Down-B charge removes
+            # the extra miss endlag, but the attempt does not refund any charge.
             if o.coyote_time == COYOTE_TIME:
-                self.end(recovery=8)
+                self.end(recovery=0 if self.full_charge else 8)
 
     def cancel(self):
         if self.marker is not None:
@@ -578,6 +729,7 @@ class Slice(Player):
         self.slice_charge = 0
         self.was_grounded = self.coyote_time == COYOTE_TIME
         self.slice_up_heavy_used = False
+        self.side_heavy_used = False
         self.deny_timer = 0
         self.hud_tick = 0
         self.effects = []
@@ -597,6 +749,7 @@ class Slice(Player):
             self.slice_charge = 0
         if grounded:
             self.slice_up_heavy_used = False
+            self.side_heavy_used = False
         self.was_grounded = grounded
 
     # ---------------- bleed effect housekeeping ----------------
@@ -618,6 +771,7 @@ class Slice(Player):
         self.slice_charge = 0
         self.deny_timer = 0
         self.slice_up_heavy_used = False
+        self.side_heavy_used = False
         super().reset_state()
         self.was_grounded = self.coyote_time == COYOTE_TIME
 
@@ -687,7 +841,7 @@ class Slice(Player):
             elif up:
                 self.slice_up_heavy()
             elif side:
-                self.crosscut()
+                self.side_heavy()
             else:
                 self.orbit_dash()
         else:
@@ -712,6 +866,12 @@ class Slice(Player):
     def crosscut(self):
         self.start_attack(SliceCrosscut(self))
 
+    def side_heavy(self):
+        if self.side_heavy_used:
+            return
+        self.side_heavy_used = True
+        self.start_attack(SliceSideDash(self))
+
     def slice_up_heavy(self):
         # Slice gets one Up Heavy before he must touch the ground again.
         if self.slice_up_heavy_used:
@@ -726,6 +886,9 @@ class Slice(Player):
             return
         self.slice_charge = 0
         if grounded:
+            if self.slice_charge >= self.CHARGE_MAX:
+                self.start_attack(SliceChargedGroundSlide(self))
+                return
             self.start_attack(
                 Attack(
                     self,
@@ -772,8 +935,9 @@ class Slice(Player):
             knife_hit = Hitbox(
                 owner, 18, 12, (0, 0), damage=4, kbx=8, kby=5, angle=16, stun=9
             )
-            knife_hit.on_hit = lambda target: owner.effects.append(
-                SliceBleed(owner, target)
+            bleed_damage = 7 if self.slice_charge >= self.CHARGE_MAX else 1
+            knife_hit.on_hit = lambda target, damage=bleed_damage: owner.effects.append(
+                SliceBleed(owner, target, damage=damage)
             )
             Projectile(
                 owner.x + 20 * owner.facing,
@@ -841,6 +1005,10 @@ class Slice(Player):
         )
 
     def ground_stab(self):
+        if self.slice_charge >= self.CHARGE_MAX:
+            self.start_attack(SliceChargedGroundSlide(self))
+            return
+
         def lunge(owner):
             owner.x_velocity = 9 * owner.facing
 
