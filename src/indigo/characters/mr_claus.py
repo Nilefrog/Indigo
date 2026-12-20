@@ -628,6 +628,8 @@ class ClausProjectileDash(Move):
             x, y = self.path[self.index]
             o.x, o.y = x, y
             self._add_trail(targets, x, y)
+            if self.cancelled:
+                return
             self.index += 1
 
         self.timer -= 1
