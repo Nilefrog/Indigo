@@ -39,13 +39,22 @@ class FallenShieldProjectile(Projectile):
         )
         self.visual.direction = 90 if facing > 0 else 270
 
+    def _remove(self):
+        self.hitbox.delete()
+        if self in projectiles:
+            projectiles.remove(self)
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+
     def update(self, targets, tilemap):
         super().update(targets, tilemap)
         if self in projectiles:
             self.visual.go_to(self.x, self.y)
             self.visual.direction = 90 if self.facing > 0 else 270
-        else:
+        elif self.visual is not None:
             self.visual.delete()
+            self.visual = None
 
 
 class FallenBladeWave(Projectile):
@@ -66,13 +75,22 @@ class FallenBladeWave(Projectile):
         )
         self.visual.direction = 90 if facing > 0 else 270
 
+    def _remove(self):
+        self.hitbox.delete()
+        if self in projectiles:
+            projectiles.remove(self)
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+
     def update(self, targets, tilemap):
         super().update(targets, tilemap)
         if self in projectiles:
             self.visual.go_to(self.x, self.y)
             self.visual.direction = 90 if self.facing > 0 else 270
-        else:
+        elif self.visual is not None:
             self.visual.delete()
+            self.visual = None
 
 
 class FallenSpear(Projectile):
