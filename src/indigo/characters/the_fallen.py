@@ -456,10 +456,10 @@ class FallenSkyLeap(Move):
             owner.x + 12 * self.facing,
             owner.y - 10,
             self.facing,
-            speed=22,
-            lifetime=120,
+            speed=18,
+            lifetime=100,
             hitbox=sword_hit,
-            angle=55,
+            angle=85,
             gravity=0.10,
             on_contact=self._on_sword_contact,
         )
