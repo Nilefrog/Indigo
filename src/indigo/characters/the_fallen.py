@@ -322,7 +322,7 @@ class FallenSkyLeap(Move):
                         self.sword.hitbox.delete()
                         projectiles.remove(self.sword)
                 self.slam.set_active(True)
-                self.state, self.timer = "slam", 8
+                self.state, self.timer = "slam", 60
                 owner.x_velocity = 0
                 owner.y_velocity = 20
                 owner.NoGravTimer = 2
