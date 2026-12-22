@@ -97,6 +97,8 @@ class FallenSpear(Projectile):
     """A throwable lance that can stick in fighters, the floor, or become a one-way wall platform."""
 
     LENGTH = 104
+    RECALL_SPEED = 34
+    TARGET_PULL_SPEED = 24
 
     def __init__(self, owner):
         from indigo.game import game as _game
@@ -105,7 +107,7 @@ class FallenSpear(Projectile):
         self.tilemap = _game.level
         self.mode = "flight"
         self.stuck_target = None
-        self.platform_tiles = []
+        self.platform_hitbox = None
         self.returning = False
         self.gravity_force = 0.22
         self.fall = 0
@@ -139,35 +141,21 @@ class FallenSpear(Projectile):
             self.hitbox.set_active(False)
 
     def _make_platform(self):
-        if self.tilemap is None:
-            self.mode = "floor"
-            return
-        ts = self.tilemap.tile_size
-        row = int((self.y + 8) // ts)
-        centre = int(self.x // ts)
-        columns = range(centre - 2, centre + 3)
-        for col in columns:
-            if not (0 <= row < self.tilemap.rows and 0 <= col < self.tilemap.cols):
-                continue
-            previous = self.tilemap._cell(col, row)
-            if previous in self.tilemap._solid or previous == "d":
-                continue
-            chars = list(self.tilemap._grid[row])
-            chars[col] = "d"
-            self.tilemap._grid[row] = "".join(chars)
-            self.platform_tiles.append((row, col, previous))
+        # The spear itself is the one-way platform; no map tiles are created or changed.
+        half_length = self.LENGTH / 2
+        half_height = 5
+        self.platform_hitbox = (
+            self.x - half_length,
+            self.y - half_height,
+            self.x + half_length,
+            self.y + half_height,
+        )
         self.mode = "platform"
         self.speed = self.gravity = self.fall = 0
         self.hitbox.set_active(False)
 
     def _remove_platform(self):
-        if self.tilemap is not None:
-            for row, col, previous in self.platform_tiles:
-                chars = list(self.tilemap._grid[row])
-                if chars[col] == "d":
-                    chars[col] = previous
-                    self.tilemap._grid[row] = "".join(chars)
-        self.platform_tiles.clear()
+        self.platform_hitbox = None
 
     def recall(self):
         if self.mode in ("gone", "return"):
@@ -231,7 +219,12 @@ class FallenSpear(Projectile):
                     self._remove()
             return
 
-        if self.mode == "platform" or self.mode == "floor":
+        if self.mode == "platform":
+            # A wall-mounted platform lasts until its owner recalls it or is eliminated.
+            self.visual.go_to(self.x, self.y)
+            return
+
+        if self.mode == "floor":
             self.visual.go_to(self.x, self.y)
             self.lifetime -= 1
             if self.lifetime <= 0:
@@ -244,14 +237,14 @@ class FallenSpear(Projectile):
             distance = math.hypot(dx, dy) or 1
             if self.stuck_target is not None:
                 target = self.stuck_target
-                target.x_velocity = dx / distance * 15
-                target.y_velocity = dy / distance * 15
+                target.x_velocity = dx / distance * self.TARGET_PULL_SPEED
+                target.y_velocity = dy / distance * self.TARGET_PULL_SPEED
                 target.NoGravTimer = 2
             if distance <= 24:
                 self._remove()
                 return
-            self.x += dx / distance * 19
-            self.y += dy / distance * 19
+            self.x += dx / distance * self.RECALL_SPEED
+            self.y += dy / distance * self.RECALL_SPEED
             self.hitbox.place(self.x, self.y, self.facing)
             self.hitbox.check(targets, self.facing)
             self.visual.go_to(self.x, self.y)
@@ -268,7 +261,16 @@ class FallenSpear(Projectile):
         wall = tilemap.is_solid(next_x + self.facing * (self.LENGTH / 2), next_y)
         floor = tilemap.is_solid(next_x, next_y + 10)
         if wall:
-            self.x, self.y = next_x, next_y
+            # Stop with the spear's tip lodged at the wall face, leaving its length
+            # extending outwards as a usable platform instead of buried in the wall.
+            tile_size = tilemap.tile_size
+            wall_probe_x = next_x + self.facing * (self.LENGTH / 2)
+            wall_col = int(wall_probe_x // tile_size)
+            if self.facing > 0:
+                self.x = wall_col * tile_size - self.LENGTH / 2 + 1
+            else:
+                self.x = (wall_col + 1) * tile_size + self.LENGTH / 2 - 1
+            self.y = next_y
             self._make_platform()
             self.visual.go_to(self.x, self.y)
             return
@@ -440,7 +442,7 @@ class FallenSkyLeap(Move):
             speed=22,
             lifetime=120,
             hitbox=sword_hit,
-            angle=75,
+            angle=65,
             gravity=0.10,
         )
 
@@ -449,6 +451,48 @@ class FallenSkyLeap(Move):
             self.sword.hitbox.delete()
             projectiles.remove(self.sword)
         super().cancel()
+
+    def _teleport_safely(self, target_x, target_y):
+        owner = self.owner
+        from indigo.game import game as _game
+
+        tilemap = _game.level
+        old_position = (owner.x, owner.y)
+        if tilemap is None:
+            owner.go_to(target_x, target_y)
+            return True
+
+        step = max(8, tilemap.tile_size // 4)
+        max_radius = tilemap.tile_size * 6
+        offsets = [(0, 0)]
+        for radius in range(step, max_radius + step, step):
+            for dx in range(-radius, radius + 1, step):
+                offsets.append((dx, -radius))
+                offsets.append((dx, radius))
+            for dy in range(-radius + step, radius, step):
+                offsets.append((-radius, dy))
+                offsets.append((radius, dy))
+
+        for dx, dy in offsets:
+            owner.go_to(target_x + dx, target_y + dy)
+            rect = owner._hitbox_rect()
+            inside_map = (
+                rect.left >= 0
+                and rect.top >= 0
+                and rect.right <= tilemap.width
+                and rect.bottom <= tilemap.height
+            )
+            if (
+                inside_map
+                and not tilemap.touching(owner)
+                and not tilemap.touching(owner, "QZ")
+            ):
+                return True
+
+        # If the sword is surrounded by terrain or a blast-zone edge, do not teleport
+        # into it. Keep the fighter at the previous safe location instead.
+        owner.go_to(*old_position)
+        return False
 
     def update(self, targets):
         owner = self.owner
@@ -459,7 +503,7 @@ class FallenSkyLeap(Move):
             self.timer -= 1
             if self.timer <= 0:
                 if self.sword is not None:
-                    owner.go_to(self.sword.x, self.sword.y + 24)
+                    self._teleport_safely(self.sword.x, self.sword.y + 24)
                     if self.sword in projectiles:
                         self.sword.hitbox.delete()
                         projectiles.remove(self.sword)
