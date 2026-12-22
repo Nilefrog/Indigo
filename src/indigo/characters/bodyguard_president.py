@@ -561,11 +561,13 @@ class BodyguardPresident(Player):
         partner = self.partner
         old = (
             self.x, self.y, self.x_velocity, self.y_velocity,
-            self.coyote_time, self.facing, self.jump_charges, self.dash_charges
+            self.coyote_time, self.facing, self.jump_charges, self.dash_charges,
+            self.actionableTimer,
         )
         partner_state = (
             partner.x, partner.y, partner.x_velocity, partner.y_velocity,
-            partner.coyote_time, partner.facing, partner.jump_charges, partner.dash_charges
+            partner.coyote_time, partner.facing, partner.jump_charges, partner.dash_charges,
+            partner.actionableTimer,
         )
         self.go_to(partner_state[0], partner_state[1])
         self.x_velocity, self.y_velocity = partner_state[2], partner_state[3]
@@ -576,8 +578,11 @@ class BodyguardPresident(Player):
         partner.x_velocity, partner.y_velocity = old[2], old[3]
         partner.coyote_time, partner.facing = old[4], old[5]
         partner.jump_charges, partner.dash_charges = old[6], old[7]
+        partner.actionableTimer = old[8]
         self.active_body, partner.role = partner.role, self.active_body
-        self.actionableTimer = 4
+        self.direction = 90 if self.facing > 0 else 270
+        partner.direction = 90 if partner.facing > 0 else 270
+        self.actionableTimer = max(4, partner_state[8])
         self.actionable = False
 
     def _throw_held(self, direction):
