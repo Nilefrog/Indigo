@@ -45,10 +45,10 @@ def training_reset():
         proj.hitbox.delete()
         _projectile.projectiles.remove(proj)
     for p in _game.players:
-        px, py = level.find(p.spawnIcon)[0]
+        px, py = _game.level.find(p.spawnIcon)[0]
         p.reset_state()
         p.go_to(px, py)
-        p.facing = 1 if p.x < level.width / 2 else -1
+        p.facing = 1 if p.x < _game.level.width / 2 else -1
         p.health = _game.training.reset_damage if p is _game.training.dummy else 0
     Particles.clear()
     _game.training.combo, _game.training.combo_damage, _game.training.since_hit = (
