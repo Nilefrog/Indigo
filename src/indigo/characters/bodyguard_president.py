@@ -174,12 +174,15 @@ class PartnerProjectile(Projectile):
         self._update_visual()
 
     def _hit_values(self):
+        # Every successful catch strengthens the next throw, regardless of which body catches it.
+        passes = self.pass_count
         if self.kind == "bill":
-            return 4, 7, 4, 15, 10
+            return 7, 12 + passes * 4, 7 + passes * 3, 15, 13
         if self.kind == "nickel":
-            strength = 7 + self.pass_count * 3
-            return 3, strength, strength, 65, 8
-        return 1, 3, 3, 0, 5
+            strength = 11 + passes * 5
+            return 6 + passes * 2, strength, strength, 70, 12
+        strength = 8 + passes * 4
+        return 4 + passes, strength, strength, 0, 10 + passes
 
     def _mark_hit(self, target):
         self.pending_hit = True
@@ -188,8 +191,7 @@ class PartnerProjectile(Projectile):
         if self.held_by is not None or not self.catchable or self.owner is not catcher:
             return False
 
-        if catcher.active_body != self.last_holder_role:
-            self.pass_count += 1
+        self.pass_count += 1
         self.last_holder_role = catcher.active_body
         self.held_by = catcher
         self.speed = 0
@@ -218,8 +220,12 @@ class PartnerProjectile(Projectile):
         self.hitbox.damage, self.hitbox.kbx, self.hitbox.kby, self.hitbox.angle, self.hitbox.stun = self._hit_values()
         self.hitbox.already_hit.clear()
         self.hitbox.set_active(True)
-        self.x = owner.x + 24 * facing
-        self.y = owner.y - 6
+        if angle >= 80:
+            self.x, self.y = owner.x, owner.y - 24
+        elif angle <= -80:
+            self.x, self.y = owner.x, owner.y + 24
+        else:
+            self.x, self.y = owner.x + 24 * facing, owner.y - 6
         self._update_visual()
 
     def _update_visual(self):
@@ -252,7 +258,8 @@ class PartnerProjectile(Projectile):
         self.mode = "gone"
 
     def _flag_burst(self):
-        strength = 5 + self.flag_grabs * 2
+        strength = 10 + self.flag_grabs * 4 + self.pass_count * 2
+        damage = 3 + self.flag_grabs
         Particles.burst(
             self.x, self.y, count=18, colour=[(220, 220, 235), (120, 155, 210)],
             speed=(3, 8), life=(10, 22), size=(2, 4), gravity=0.15
@@ -262,22 +269,24 @@ class PartnerProjectile(Projectile):
             (1, -45), (-1, -45), (1, 90), (1, -90)
         ):
             hb = Hitbox(
-                self.owner, 13, 13, (0, 0), damage=2, kbx=strength,
-                kby=strength, angle=angle, stun=8
+                self.owner, 18, 18, (0, 0), damage=damage, kbx=strength,
+                kby=strength, angle=angle, stun=11 + self.flag_grabs
             )
             Projectile(
-                self.x, self.y, facing, speed=9 + self.flag_grabs,
+                self.x, self.y, facing, speed=10 + self.flag_grabs * 1.5,
                 lifetime=34, hitbox=hb, angle=angle, gravity=0.04
             )
 
     def _explode_bill(self):
         self.hitbox.delete()
         self._delete_visual()
-        size = 76 + self.pass_count * 22
-        strength = 7 + self.pass_count * 2
+        size = 96 + self.pass_count * 30
+        strength = 12 + self.pass_count * 4
+        damage = 8 + self.pass_count * 2
         self.hitbox = Hitbox(
-            self.owner, size, size, (0, 0), damage=5,
-            kbx=strength, kby=strength, angle=0, stun=12, mode="radial"
+            self.owner, size, size, (0, 0), damage=damage,
+            kbx=strength, kby=strength, angle=0,
+            stun=15 + self.pass_count * 2, mode="radial"
         )
         self.hitbox.projectile = self
         self.hitbox.set_active(True)
@@ -312,12 +321,14 @@ class PartnerProjectile(Projectile):
         old_x, old_y = self.x, self.y
         self.fall += self.gravity
         self.x += self.speed * math.cos(math.radians(self.angle)) * self.facing
-        if not tilemap.is_solid(self.x, self.y):
-            self.y += -self.speed * math.sin(math.radians(self.angle)) + self.fall
+        attempted_y = old_y - self.speed * math.sin(math.radians(self.angle)) + self.fall
 
         wall_hit = tilemap.is_solid(self.x, old_y)
-        floor_hit = tilemap.is_solid(self.x, self.y)
-        if wall_hit or floor_hit:
+        vertical_tile_hit = tilemap.is_solid(self.x, attempted_y)
+        if not wall_hit and not vertical_tile_hit:
+            self.y = attempted_y
+
+        if wall_hit or vertical_tile_hit:
             self.x, self.y = old_x, old_y
             self._update_visual()
             if self.kind == "bill":
@@ -451,7 +462,11 @@ class PartnerLaunch(Move):
         self.burst_timer = 0
         self.passed_partner = False
         self.burst = self.add_hitbox(
-            Hitbox(owner, 88, 88, (0, 0), damage=6, kbx=7, kby=7, angle=45, stun=12, colour=(160, 105, 255))
+            Hitbox(
+                owner, 140, 140, (0, 0), damage=9,
+                kbx=15, kby=15, angle=45, stun=16,
+                colour=(160, 105, 255)
+            )
         )
         self.hitbox = self.add_hitbox(
             Hitbox(owner, 64, 92, (0, -50), damage=8, kbx=6, kby=17, angle=82, stun=16)
@@ -635,9 +650,9 @@ class BodyguardPresident(Player):
             return
         self.held_object = None
         if direction == "up":
-            obj.throw(self, 13, 65, self.facing)
+            obj.throw(self, 14, 90, self.facing)
         elif direction == "down":
-            obj.throw(self, 12, -48, self.facing)
+            obj.throw(self, 13, -90, self.facing)
         elif direction == "side":
             obj.throw(self, 18, 0, _horizontal_input(self))
         else:
