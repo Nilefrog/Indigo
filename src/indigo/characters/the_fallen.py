@@ -1,0 +1,514 @@
+import math
+
+import indigo.game.game as _game
+from indigo.game.combat.attack import Attack
+from indigo.game.combat.hitbox import Hitbox
+from indigo.game.combat.move import Move
+from indigo.game.combat.projectile import Projectile, projectiles
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box
+
+
+class FallenArrow(Projectile):
+    """A gravity-affected arrow whose launch direction follows its current trajectory."""
+
+    def update(self, targets, tilemap):
+        self.fall += self.gravity
+        horizontal = self.speed * math.cos(math.radians(self.angle))
+        vertical = -self.speed * math.sin(math.radians(self.angle)) + self.fall
+        self.hitbox.angle = math.degrees(math.atan2(-vertical, max(0.001, horizontal)))
+        # Projectile.update applies gravity itself, so undo this frame's preview.
+        self.fall -= self.gravity
+        super().update(targets, tilemap)
+
+
+class FallenSpear(Projectile):
+    """A throwable lance that can stick in fighters, the floor, or become a one-way wall platform."""
+
+    LENGTH = 104
+
+    def __init__(self, owner):
+        self.fallen_owner = owner
+        self.tilemap = _game.level
+        self.mode = "flight"
+        self.stuck_target = None
+        self.platform_tiles = []
+        self.returning = False
+        self.gravity_force = 0.22
+        self.fall = 0
+        self.x = owner.x + 22 * owner.facing
+        self.y = owner.y - 5
+        self.facing = owner.facing
+        self.speed = 13
+        self.lifetime = 240
+        hb = Hitbox(
+            owner, self.LENGTH, 14, (0, 0),
+            damage=7, kbx=11, kby=4, angle=0, stun=14,
+            colour=(155, 165, 180)
+        )
+        super().__init__(
+            self.x, self.y, self.facing, self.speed, self.lifetime,
+            hb, angle=0, gravity=self.gravity_force
+        )
+        self.visual = Box(
+            self.LENGTH, 9, (150, 160, 175), self.x, self.y,
+            border=2, border_colour=(55, 60, 75), radius=3, fixed=False
+        )
+        self.hitbox.on_hit = self._stick_in_target
+
+    def _stick_in_target(self, target):
+        if self.mode == "flight":
+            self.stuck_target = target
+            self.mode = "enemy"
+            self.speed = 0
+            self.gravity = 0
+            self.fall = 0
+            self.hitbox.set_active(False)
+
+    def _make_platform(self):
+        if self.tilemap is None:
+            self.mode = "floor"
+            return
+        ts = self.tilemap.tile_size
+        row = int((self.y + 8) // ts)
+        centre = int(self.x // ts)
+        columns = range(centre - 2, centre + 3)
+        for col in columns:
+            if not (0 <= row < self.tilemap.rows and 0 <= col < self.tilemap.cols):
+                continue
+            previous = self.tilemap._cell(col, row)
+            if previous in self.tilemap._solid or previous == "d":
+                continue
+            chars = list(self.tilemap._grid[row])
+            chars[col] = "d"
+            self.tilemap._grid[row] = "".join(chars)
+            self.platform_tiles.append((row, col, previous))
+        self.mode = "platform"
+        self.speed = self.gravity = self.fall = 0
+        self.hitbox.set_active(False)
+
+    def _remove_platform(self):
+        if self.tilemap is not None:
+            for row, col, previous in self.platform_tiles:
+                chars = list(self.tilemap._grid[row])
+                if chars[col] == "d":
+                    chars[col] = previous
+                    self.tilemap._grid[row] = "".join(chars)
+        self.platform_tiles.clear()
+
+    def recall(self):
+        if self.mode in ("gone", "return"):
+            return
+        self._remove_platform()
+        self.mode = "return"
+        self.returning = True
+        self.gravity = self.fall = 0
+        self.stuck_target = self.stuck_target if self.stuck_target is not None else None
+        self.hitbox.owner = self.fallen_owner
+        self.hitbox.damage = 4
+        self.hitbox.kbx = 7
+        self.hitbox.kby = 5
+        self.hitbox.angle = 0
+        self.hitbox.stun = 10
+        self.hitbox.already_hit.clear()
+        self.hitbox.on_hit = None
+        self.hitbox.set_active(True)
+
+    def reflect(self, parrier):
+        if self.mode == "return":
+            # A returning spear ignores parries and keeps coming home.
+            return
+        if self.mode != "flight":
+            return
+        self.facing = -self.facing
+        self.speed = min(self.speed * 1.25, 22)
+        self.hitbox.owner = parrier
+        self.hitbox.already_hit = {parrier}
+
+    def _remove(self):
+        self._remove_platform()
+        self.hitbox.delete()
+        if self in projectiles:
+            projectiles.remove(self)
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+        self.mode = "gone"
+        if getattr(self.fallen_owner, "spear", None) is self:
+            self.fallen_owner.spear = None
+
+    def update(self, targets, tilemap):
+        if self.mode == "gone":
+            return
+
+        if self.mode == "enemy":
+            if self.stuck_target not in targets and self.stuck_target not in _game.players:
+                self.mode = "floor"
+                self.stuck_target = None
+            else:
+                self.x = self.stuck_target.x - 28 * self.facing
+                self.y = self.stuck_target.y
+                self.visual.go_to(self.x, self.y)
+                self.lifetime -= 1
+                if self.lifetime <= 0:
+                    self._remove()
+            return
+
+        if self.mode == "platform" or self.mode == "floor":
+            self.visual.go_to(self.x, self.y)
+            self.lifetime -= 1
+            if self.lifetime <= 0:
+                self._remove()
+            return
+
+        if self.mode == "return":
+            owner = self.fallen_owner
+            dx, dy = owner.x - self.x, owner.y - self.y
+            distance = math.hypot(dx, dy) or 1
+            if self.stuck_target is not None:
+                target = self.stuck_target
+                target.x_velocity = dx / distance * 15
+                target.y_velocity = dy / distance * 15
+                target.NoGravTimer = 2
+            if distance <= 24:
+                self._remove()
+                return
+            self.x += dx / distance * 19
+            self.y += dy / distance * 19
+            self.hitbox.place(self.x, self.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            self.visual.go_to(self.x, self.y)
+            self.lifetime -= 1
+            if self.lifetime <= 0:
+                self._remove()
+            return
+
+        # Outbound flight. Check the long lance tip against walls and its underside against the floor.
+        old_x, old_y = self.x, self.y
+        self.fall += self.gravity_force
+        next_x = self.x + self.speed * self.facing
+        next_y = self.y + self.fall
+        wall = tilemap.is_solid(next_x + self.facing * (self.LENGTH / 2), next_y)
+        floor = tilemap.is_solid(next_x, next_y + 10)
+        if wall:
+            self.x, self.y = next_x, next_y
+            self._make_platform()
+            self.visual.go_to(self.x, self.y)
+            return
+        if floor:
+            self.x, self.y = next_x, old_y
+            self.mode = "floor"
+            self.speed = self.gravity = self.fall = 0
+            self.hitbox.set_active(False)
+            self.visual.go_to(self.x, self.y)
+            return
+
+        self.x, self.y = next_x, next_y
+        self.hitbox.place(self.x, self.y, self.facing)
+        self.hitbox.check(targets, self.facing)
+        self.visual.go_to(self.x, self.y)
+        if self.mode == "flight":
+            self.lifetime -= 1
+            if self.lifetime <= 0:
+                self._remove()
+
+
+class ShieldSurf(Move):
+    """Ride a shield across the floor or through the air, with an air-kick that costs no double jump."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.started = True
+        self.shield = Box(
+            70, 14, (150, 165, 185), owner.x, owner.y + 23,
+            border=3, border_colour=(55, 65, 85), radius=5, fixed=False
+        )
+        self.kick = self.add_hitbox(
+            Hitbox(owner, 56, 34, (0, 25), damage=4, kbx=8, kby=10, angle=65, stun=10)
+        )
+        self.kick.set_active(False)
+        owner.x_velocity = 15 * self.facing
+
+    def cancel(self):
+        if self.shield is not None:
+            self.shield.delete()
+            self.shield = None
+        super().cancel()
+
+    def update(self, targets):
+        owner = self.owner
+        self.shield.go_to(owner.x, owner.y + 23)
+        owner.x_velocity = 15 * self.facing
+
+        if owner.pressed("heavy") and not self.started:
+            self.end(recovery=5)
+            return
+        self.started = False
+
+        if owner.pressed("jump"):
+            grounded = owner.coyote_time == COYOTE_TIME
+            if grounded:
+                owner.y_velocity = -owner.jump_velocity
+                owner.NoGravTimer = 0
+                self.end(recovery=4)
+                return
+
+            # Air-kick: never touches jump_charges, so the normal double jump is preserved.
+            self.kick.set_active(True)
+            self.kick.place(owner.x, owner.y, self.facing)
+            hit = self.kick.check(targets, self.facing)
+            self.kick.set_active(False)
+            owner.y_velocity = -15 if hit else -12
+            owner.NoGravTimer = 0
+            owner.used_shield_surf = True
+
+
+class FallenSkyLeap(Move):
+    """Throw a sword, hover briefly, teleport to it, then perform a downward finisher."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state, self.timer = "throw", 11
+        self.sword = None
+        self.slam = self.add_hitbox(
+            Hitbox(owner, 132, 76, (0, 48), damage=9, kbx=13, kby=25, angle=-82, stun=20)
+        )
+        self.slam.set_active(False)
+        owner.x_velocity = 0
+        owner.y_velocity = 0
+        owner.NoGravTimer = 3
+
+        sword_hit = Hitbox(
+            owner, 54, 12, (0, 0), damage=4, kbx=10, kby=2, angle=0, stun=10,
+            colour=(185, 190, 205)
+        )
+        self.sword = Projectile(
+            owner.x + 12 * self.facing,
+            owner.y - 10,
+            self.facing,
+            speed=15,
+            lifetime=40,
+            hitbox=sword_hit,
+            angle=75,
+            gravity=0.25,
+        )
+
+    def cancel(self):
+        if self.sword is not None and self.sword in projectiles:
+            self.sword.hitbox.delete()
+            projectiles.remove(self.sword)
+        super().cancel()
+
+    def update(self, targets):
+        owner = self.owner
+        if self.state == "throw":
+            owner.x_velocity = 0
+            owner.y_velocity = 0
+            owner.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                if self.sword is not None:
+                    owner.go_to(self.sword.x, self.sword.y + 44)
+                    if self.sword in projectiles:
+                        self.sword.hitbox.delete()
+                        projectiles.remove(self.sword)
+                self.slam.set_active(True)
+                self.state, self.timer = "slam", 8
+                owner.x_velocity = 0
+                owner.y_velocity = 20
+                owner.NoGravTimer = 2
+
+        elif self.state == "slam":
+            owner.x_velocity = 0
+            owner.y_velocity = 20
+            owner.NoGravTimer = 2
+            self.slam.place(owner.x, owner.y, self.facing)
+            if self.slam.check(targets, self.facing):
+                owner.x_velocity = -8 * self.facing
+                owner.y_velocity = -10
+                owner.NoGravTimer = 0
+                self.end(recovery=12)
+                return
+            self.timer -= 1
+            if self.timer <= 0 or owner.coyote_time == COYOTE_TIME:
+                self.slam.set_active(False)
+                owner.NoGravTimer = 0
+                self.end(recovery=12)
+
+
+class FallenSpin(Move):
+    """A full orbiting sword rotation. Its edge knocks enemies in the direction it is sweeping."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.timer = 36
+        self.theta = math.pi / 2
+        self.turn = -1 if self.facing > 0 else 1
+        self.radius = 58
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 78, 46, (0, 0), damage=7, kbx=13, kby=11, angle=0, stun=14,
+                   colour=(165, 175, 195))
+        )
+        self.hitbox.set_active(True)
+
+    def update(self, targets):
+        owner = self.owner
+        self.theta += self.turn * (math.tau / 36)
+        self.hitbox.zone.x = owner.x + math.cos(self.theta) * self.radius
+        self.hitbox.zone.y = owner.y + math.sin(self.theta) * self.radius
+
+        tangent_x = -math.sin(self.theta) * self.turn
+        tangent_y = math.cos(self.theta) * self.turn
+        facing = 1 if tangent_x >= 0 else -1
+        self.hitbox.angle = math.degrees(math.atan2(-tangent_y, abs(tangent_x)))
+        self.hitbox.check(targets, facing)
+
+        self.timer -= 1
+        if self.timer <= 0:
+            self.end(recovery=12)
+
+
+class TheFallen(Player):
+    title = "The Fallen"
+    blurb = "The last knight of a war."
+    sprite_name = "player"
+    preview = "player"
+    eliminate_after_first_ko = True
+
+    def __init__(self, currentLevel, name, x=None, y=None, size=100,
+                 spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
+        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+        self.spear = None
+        self.used_shield_surf = False
+        self._knockback_immunity = 0
+        self._known_kills = 0
+
+    @property
+    def damage_taken_multiplier(self):
+        from indigo.game import game as _game
+        extra_enemies = max(0, len(_game.players) - 2)
+        return max(0.0, 0.75 - 0.10 * extra_enemies)
+
+    @property
+    def knockback_resistance(self):
+        return 0.0 if self._knockback_immunity > 0 else 1.0
+
+    def handle_movement(self, currentLevel):
+        super().handle_movement(currentLevel)
+        if self._knockback_immunity > 0:
+            self._knockback_immunity -= 1
+        if self.coyote_time == COYOTE_TIME:
+            self.used_shield_surf = False
+
+    def on_parry_success(self):
+        super().on_parry_success()
+        self.health = max(0, self.health - 10)
+
+    def on_enemy_death(self, dead):
+        if self.stats.kills > self._known_kills:
+            self._known_kills = self.stats.kills
+            self.health = 0
+            self._knockback_immunity = 180
+
+    def reset_state(self):
+        super().reset_state()
+        self._knockback_immunity = 0
+        self._known_kills = getattr(self, "stats", None).kills if getattr(self, "stats", None) else 0
+        self.used_shield_surf = False
+        if self.spear is not None:
+            self.spear._remove()
+            self.spear = None
+
+    def attackChecks(self, targets=()):
+        if not self.actionable or self.current_attack is not None:
+            return
+        heavy, light = self.pressed("heavy"), self.pressed("light")
+        if not (heavy or light):
+            return
+        down, up = self.held("down"), self.held("up")
+        side = self.held("left") or self.held("right")
+
+        if light:
+            if down:
+                self.down_slash()
+            elif up:
+                self.up_slash()
+            elif side:
+                self.side_slash()
+            else:
+                self.bow_shot()
+            return
+
+        if down:
+            self.start_attack(FallenSpin(self))
+        elif up:
+            self.start_attack(FallenSkyLeap(self))
+        elif side:
+            if isinstance(self.current_attack, ShieldSurf):
+                self.current_attack.end(recovery=5)
+            elif self.coyote_time != COYOTE_TIME and self.used_shield_surf:
+                return
+            else:
+                if self.coyote_time != COYOTE_TIME:
+                    self.used_shield_surf = True
+                self.start_attack(ShieldSurf(self))
+        else:
+            if self.spear is not None and self.spear.mode != "gone":
+                self.spear.recall()
+                self.start_attack(
+                    Attack(self, 1, 1, (0, 0), 1, 0, 6, 0, 0, 0, 0, 0)
+                )
+            else:
+                self.start_attack(
+                    Attack(
+                        self, 1, 1, (0, 0), 6, 0, 10, 0, 0, 0, 0, 0,
+                        on_fire=lambda owner: setattr(owner, "spear", FallenSpear(owner)),
+                    )
+                )
+
+    def on_hit(self):
+        if isinstance(self.current_attack, FallenSkyLeap):
+            # The leap/teleport/slam is deliberately committed unless its slam hits someone.
+            return
+        super().on_hit()
+
+    def on_parried(self, parrier):
+        if isinstance(self.current_attack, FallenSkyLeap):
+            return
+        super().on_parried(parrier)
+
+    def bow_shot(self):
+        def fire(owner):
+            hb = Hitbox(
+                owner, 26, 9, (0, 0), damage=5, kbx=12, kby=11,
+                angle=55, stun=12, colour=(185, 190, 205)
+            )
+            FallenArrow(
+                owner.x + 18 * owner.facing, owner.y - 8, owner.facing,
+                speed=15, lifetime=65, hitbox=hb, angle=55, gravity=0.22
+            )
+        self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 12, 0, 0, 0, 0, 0, on_fire=fire))
+
+    def side_slash(self):
+        self.start_attack(Attack(
+            self, 82, 36, (42, 0), 3, 5, 8, 5, 15, 5, 0, 11
+        ))
+
+    def up_slash(self):
+        self.start_attack(Attack(
+            self, 58, 104, (4, -52), 4, 5, 9, 6, 6, 16, 86, 13
+        ))
+
+    def down_slash(self):
+        def pogo(owner):
+            owner.y_velocity = -14
+            owner.NoGravTimer = 0
+        self.start_attack(Attack(
+            self, 62, 82, (0, 42), 3, 5, 10, 6, 3, 23, -90, 14,
+            on_connect=pogo
+        ))
+
+    def cleanup(self):
+        if self.spear is not None:
+            self.spear._remove()
+            self.spear = None
