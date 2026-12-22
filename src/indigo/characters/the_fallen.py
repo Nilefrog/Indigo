@@ -1,6 +1,5 @@
 import math
 
-import indigo.game.game as _game
 from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
@@ -28,6 +27,8 @@ class FallenSpear(Projectile):
     LENGTH = 104
 
     def __init__(self, owner):
+        from indigo.game import game as _game
+
         self.fallen_owner = owner
         self.tilemap = _game.level
         self.mode = "flight"
@@ -140,6 +141,8 @@ class FallenSpear(Projectile):
             self.fallen_owner.spear = None
 
     def update(self, targets, tilemap):
+        from indigo.game import game as _game
+
         if self.mode == "gone":
             return
 
