@@ -36,7 +36,9 @@ class PartnerProxy(Sprite):
         self.dash_charges = self.max_dash_charges
         self.facing = owner.facing
         self.parrying = False
+        self.parryTimer = 0
         self.parried_timer = 0
+        self.force_ko = False
         self.knockback_resistance = 0.05
         self.visible = True
 
@@ -182,7 +184,6 @@ class PartnerProjectile(Projectile):
     def throw(self, owner, speed, angle, facing):
         self.held_by = None
         self.last_holder_role = owner.active_body
-        self.hitbox.owner = owner
         self.facing = facing
         self.speed = speed
         self.angle = angle
