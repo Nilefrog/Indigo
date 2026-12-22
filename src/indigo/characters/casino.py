@@ -683,9 +683,9 @@ class Casino(Player):
         previous = self.active_body
         self.active_body = self._borrowed_throw_role or previous
         if direction == "up":
-            obj.throw(self, 13, 65, self.facing)
+            obj.throw(self, 14, 90, self.facing)
         elif direction == "down":
-            obj.throw(self, 12, -48, self.facing)
+            obj.throw(self, 13, -90, self.facing)
         elif direction == "side":
             facing = -1 if self.held("left") else 1 if self.held("right") else self.facing
             obj.throw(self, 18, 0, facing)
