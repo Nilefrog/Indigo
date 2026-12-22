@@ -5,6 +5,15 @@ import indigo.game.game as _game
 from indigo import MatchSystem as ms
 from indigo.characters.angelica import Angellica
 from indigo.characters.bombhead import Bombhead
+from indigo.characters.bodyguard_president import (
+    BodyguardPresident,
+    PartnerCrater,
+    PartnerDash,
+    PartnerGrab,
+    PartnerLaunch,
+    PartnerProjectile,
+    PartnerTeleport,
+)
 from indigo.characters.cap_n_rex import Barrel, CaptnRex
 from indigo.characters.cleaning_lady import CleaningLady
 from indigo.characters.godhunter import Godhunter
@@ -17,6 +26,13 @@ from indigo.characters.sion import (
     Sion,
 )
 from indigo.characters.slice import Slice
+from indigo.characters.the_fallen import (
+    FallenSpear,
+    FallenSkyLeap,
+    FallenSpin,
+    ShieldSurf,
+    TheFallen,
+)
 from indigo.characters.the_watcher import PortalSet, Watcher, portal_sets
 from indigo.characters.ven import Ven
 from indigo.Controls import PLAYER_COLOURS
@@ -577,6 +593,16 @@ class Casino(Player):
         self.buff_timer = 0
         self._barrel = None  # Rex's barrel and Watcher's portals only exist once one of their moves has been borrowed
         self._portals = None
+        # State required by the Bodyguard/President and Fallen moves when Casino borrows them.
+        self.active_body = "Bodyguard"
+        self.partner = SimpleNamespace(role="Bodyguard")
+        self.held_object = None
+        self._borrowed_throw_role = None
+        self.used_guard_dash = False
+        self.used_guard_up = False
+        self.used_shield_surf = False
+        self.spear = None
+        self.nickel = None
 
     # ---------------- borrowing other characters' moves ----------------
 
@@ -592,6 +618,8 @@ class Casino(Player):
         Slice,
         Godhunter,
         MrClaus,
+        BodyguardPresident,
+        TheFallen,
     )
 
     def __getattr__(self, name):
@@ -639,6 +667,164 @@ class Casino(Player):
         self.used_down_heavy = False
         self.hits_taken = 0
         self.cannon_shots = self.cannon_timer = self.cannon_cooldown = 0
+
+    def _borrowed_light(self, role, direction):
+        previous = self.active_body
+        self.active_body = role
+        self._borrowed_throw_role = role
+        BodyguardPresident._light(self, direction)
+        self.active_body = previous
+
+    def _throw_held(self, direction):
+        obj = self.held_object
+        if obj is None:
+            return
+        self.held_object = None
+        previous = self.active_body
+        self.active_body = self._borrowed_throw_role or previous
+        if direction == "up":
+            obj.throw(self, 13, 65, self.facing)
+        elif direction == "down":
+            obj.throw(self, 12, -48, self.facing)
+        elif direction == "side":
+            facing = -1 if self.held("left") else 1 if self.held("right") else self.facing
+            obj.throw(self, 18, 0, facing)
+        else:
+            obj.throw(self, 10, 0, self.facing)
+        self.active_body = previous
+        self._borrowed_throw_role = None
+
+    def _spawn_president_projectile(self, kind):
+        previous = self.active_body
+        self.active_body = "President"
+        if kind == "bill":
+            obj = PartnerProjectile(
+                self, "bill", self.x + 20 * self.facing,
+                self.y - 8, 7, 0, 0.035
+            )
+        elif kind == "nickel":
+            obj = PartnerProjectile(
+                self, "nickel", self.x, self.y - 24, 9.5, 75, 0.028
+            )
+            self.nickel = obj
+        else:
+            obj = PartnerProjectile(
+                self, "flag", self.x + 20 * self.facing,
+                self.y - 5, 8, 0, 0.032
+            )
+        self.active_body = previous
+        return obj
+
+    def borrow_bodyguard_neutral_light(self):
+        self._borrowed_light("Bodyguard", "neutral")
+
+    def borrow_bodyguard_side_light(self):
+        self._borrowed_light("Bodyguard", "side")
+
+    def borrow_bodyguard_up_light(self):
+        self._borrowed_light("Bodyguard", "up")
+
+    def borrow_bodyguard_down_light(self):
+        self._borrowed_light("Bodyguard", "down")
+
+    def borrow_president_neutral_light(self):
+        self._borrowed_light("President", "neutral")
+
+    def borrow_president_side_light(self):
+        self._borrowed_light("President", "side")
+
+    def borrow_president_up_light(self):
+        self._borrowed_light("President", "up")
+
+    def borrow_president_down_light(self):
+        self._borrowed_light("President", "down")
+
+    def borrow_bodyguard_side_heavy(self):
+        grounded = self.coyote_time == COYOTE_TIME
+        if not grounded and self.used_guard_dash:
+            return
+        if not grounded:
+            self.used_guard_dash = True
+        self.start_attack(PartnerDash(self))
+
+    def borrow_bodyguard_up_heavy(self):
+        if self.used_guard_up:
+            return
+        self.used_guard_up = True
+        horizontal = -1 if self.held("left") else 1 if self.held("right") else 0
+        self.start_attack(PartnerLaunch(self, horizontal))
+
+    def borrow_bodyguard_down_heavy(self):
+        self.start_attack(PartnerCrater(self))
+
+    def borrow_president_side_heavy(self):
+        self.start_attack(
+            Attack(
+                self, 1, 1, (0, 0), 7, 0, 12, 0, 0, 0, 0, 0,
+                on_fire=lambda owner: owner._spawn_president_projectile("bill"),
+            )
+        )
+
+    def borrow_president_up_heavy(self):
+        nickel = self.nickel
+        if (
+            nickel is not None
+            and nickel in projectiles
+            and nickel.mode == "flight"
+            and nickel.held_by is None
+        ):
+            self.start_attack(PartnerTeleport(self, nickel))
+        else:
+            self.start_attack(
+                Attack(
+                    self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0,
+                    on_fire=lambda owner: owner._spawn_president_projectile("nickel"),
+                )
+            )
+
+    def borrow_president_down_heavy(self):
+        self.start_attack(
+            Attack(
+                self, 1, 1, (0, 0), 6, 0, 12, 0, 0, 0, 0, 0,
+                on_fire=lambda owner: owner._spawn_president_projectile("flag"),
+            )
+        )
+
+    def borrow_fallen_bow(self):
+        TheFallen.bow_shot(self)
+
+    def borrow_fallen_side_light(self):
+        TheFallen.side_slash(self)
+
+    def borrow_fallen_up_light(self):
+        TheFallen.up_slash(self)
+
+    def borrow_fallen_down_light(self):
+        TheFallen.down_slash(self)
+
+    def borrow_fallen_neutral_heavy(self):
+        if self.spear is not None and self.spear.mode != "gone":
+            self.spear.recall()
+            self.start_attack(Attack(self, 1, 1, (0, 0), 1, 0, 6, 0, 0, 0, 0, 0))
+        else:
+            self.start_attack(
+                Attack(
+                    self, 1, 1, (0, 0), 6, 0, 10, 0, 0, 0, 0, 0,
+                    on_fire=lambda owner: setattr(owner, "spear", FallenSpear(owner)),
+                )
+            )
+
+    def borrow_fallen_side_heavy(self):
+        if self.coyote_time != COYOTE_TIME and self.used_shield_surf:
+            return
+        self.used_shield_surf = True
+        self.start_attack(ShieldSurf(self))
+
+    def borrow_fallen_up_heavy(self):
+        self.start_attack(FallenSkyLeap(self))
+
+    def borrow_fallen_down_heavy(self):
+        self.start_attack(FallenSpin(self))
 
     def _borrowed_moves(self):
         g = self.coyote_time == COYOTE_TIME
