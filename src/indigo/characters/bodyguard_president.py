@@ -72,9 +72,35 @@ class PartnerProxy(Sprite):
             self.x = old_x
             self.x_velocity = 0
 
+        old_rect = self._hitbox_rect()
         self.y += self.y_velocity
-        if level.touching(self):
-            self.y = old_y
+        new_rect = self._hitbox_rect()
+        platform_top = None
+        if self.y_velocity > 0:
+            ts = level.tile_size
+            first_col = max(0, new_rect.left // ts)
+            last_col = min(level.cols - 1, (new_rect.right - 1) // ts)
+            first_row = max(0, old_rect.bottom // ts)
+            last_row = min(level.rows - 1, new_rect.bottom // ts)
+            for row in range(first_row, last_row + 1):
+                for col in range(first_col, last_col + 1):
+                    if level._cell(col, row) != "d":
+                        continue
+                    top = row * ts
+                    overlaps = new_rect.right > col * ts and new_rect.left < (col + 1) * ts
+                    crossed = old_rect.bottom <= top and new_rect.bottom >= top
+                    if overlaps and crossed:
+                        platform_top = top
+                        break
+                if platform_top is not None:
+                    break
+
+        if level.touching(self) or platform_top is not None:
+            if platform_top is None:
+                self.y = old_y
+            else:
+                bottom_offset = new_rect.bottom - self.y
+                self.y = platform_top - bottom_offset
             if self.y_velocity >= 0:
                 self.coyote_time = COYOTE_TIME
             self.y_velocity = 0
@@ -354,6 +380,7 @@ class PartnerLaunch(Move):
         self.timer = 18
         self.horizontal = horizontal
         self.burst_timer = 0
+        self.passed_partner = False
         self.burst = self.add_hitbox(
             Hitbox(owner, 88, 88, (0, 0), damage=6, kbx=7, kby=7, angle=45, stun=12, colour=(160, 105, 255))
         )
@@ -372,12 +399,16 @@ class PartnerLaunch(Move):
             owner.y_velocity = -15 if self.timer > 10 else -10
             owner.NoGravTimer = 2
             partner = owner.partner
-            if partner.role == "President" and owner._hitbox_rect().colliderect(partner._hitbox_rect()):
-                if self.burst_timer == 0:
-                    self.burst_timer = 5
-                    self.burst.zone.x = partner.x
-                    self.burst.zone.y = partner.y
-                    self.burst.set_active(True)
+            if (
+                partner.role == "President"
+                and not self.passed_partner
+                and owner._hitbox_rect().colliderect(partner._hitbox_rect())
+            ):
+                self.passed_partner = True
+                self.burst_timer = 5
+                self.burst.zone.x = partner.x
+                self.burst.zone.y = partner.y
+                self.burst.set_active(True)
 
             self.hitbox.place(owner.x, owner.y, self.facing)
             self.hitbox.check(targets, self.facing)
