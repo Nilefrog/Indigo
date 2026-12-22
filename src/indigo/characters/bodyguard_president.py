@@ -235,6 +235,19 @@ class PartnerProjectile(Projectile):
         self.visual_label.go_to(self.x, self.y)
         self.visual.visible = self.visual_label.visible = self.mode != "gone"
 
+    def _touches_top_blast_zone(self, tilemap):
+        rect = self.hitbox.zone._rect()
+        tile_size = tilemap.tile_size
+        first_col = rect.left // tile_size
+        last_col = (rect.right - 1) // tile_size
+        first_row = rect.top // tile_size
+        last_row = (rect.bottom - 1) // tile_size
+        for row in range(first_row, last_row + 1):
+            for col in range(first_col, last_col + 1):
+                if tilemap._cell(col, row) == "Q":
+                    return True
+        return False
+
     def _delete_visual(self):
         if self.visual is not None:
             self.visual.delete()
@@ -342,6 +355,9 @@ class PartnerProjectile(Projectile):
 
         self._update_visual()
         self.hitbox.place(self.x, self.y, self.facing)
+        if self.kind == "nickel" and self._touches_top_blast_zone(tilemap):
+            self._remove()
+            return
         self.hitbox.check(targets, self.facing)
         if self.pending_hit:
             self.pending_hit = False
