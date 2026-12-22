@@ -365,7 +365,17 @@ def process_kos(ko_list):
     survivors = [p for p in players if p not in doomed]
     if not survivors:  # everybody went out on the same frame
         if match.rules.sudden_death:
-            begin_sudden_death(doomed)
+            # The Fallen's one-stock passive is absolute, even in a simultaneous-KO sudden death.
+            one_stock_out = [
+                p for p in doomed if getattr(p, "eliminate_after_first_ko", False)
+            ]
+            for p in one_stock_out:
+                eliminate(p)
+            contenders = [p for p in doomed if p not in one_stock_out]
+            if contenders:
+                begin_sudden_death(contenders)
+            else:
+                finish_match([])
         else:
             for p in doomed:
                 eliminate(p)
