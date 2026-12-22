@@ -332,7 +332,12 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
                     old_rect.bottom <= platform_top
                     and new_rect.bottom >= platform_top
                 )
-                if horizontal_overlap and crossed_top:
+                # Keep the player grounded when already standing on the spear.
+                # Rect edges are integer-rounded while the spear may have float
+                # coordinates, so a small tolerance prevents one-pixel drift from
+                # making the player fall through after standing still.
+                standing_on_top = abs(old_rect.bottom - platform_top) <= 2
+                if horizontal_overlap and (crossed_top or standing_on_top):
                     if hit_drop_platform is None or platform_top < hit_drop_platform:
                         hit_drop_platform = platform_top
 
