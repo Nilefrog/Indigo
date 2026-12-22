@@ -487,38 +487,6 @@ class FallenSkyLeap(Move):
                 self.end(recovery=12)
 
 
-class FallenSpin(Move):
-    """A full orbiting sword rotation. Its edge knocks enemies in the direction it is sweeping."""
-
-    def __init__(self, owner):
-        super().__init__(owner)
-        self.timer = 36
-        self.theta = math.pi / 2
-        self.turn = -1 if self.facing > 0 else 1
-        self.radius = 58
-        self.hitbox = self.add_hitbox(
-            Hitbox(owner, 78, 46, (0, 0), damage=7, kbx=13, kby=11, angle=0, stun=14,
-                   colour=(165, 175, 195))
-        )
-        self.hitbox.set_active(True)
-
-    def update(self, targets):
-        owner = self.owner
-        self.theta += self.turn * (math.tau / 36)
-        self.hitbox.zone.x = owner.x + math.cos(self.theta) * self.radius
-        self.hitbox.zone.y = owner.y + math.sin(self.theta) * self.radius
-
-        tangent_x = -math.sin(self.theta) * self.turn
-        tangent_y = math.cos(self.theta) * self.turn
-        facing = 1 if tangent_x >= 0 else -1
-        self.hitbox.angle = math.degrees(math.atan2(-tangent_y, abs(tangent_x)))
-        self.hitbox.check(targets, facing)
-
-        self.timer -= 1
-        if self.timer <= 0:
-            self.end(recovery=12)
-
-
 class TheFallen(Player):
     title = "The Fallen"
     blurb = "The last knight of a war."
@@ -603,13 +571,10 @@ class TheFallen(Player):
         elif up:
             self.start_attack(FallenSkyLeap(self))
         elif side:
-            if isinstance(self.current_attack, ShieldSurf):
-                self.current_attack.end(recovery=5)
-            elif self.coyote_time != COYOTE_TIME and self.used_shield_surf:
+            if self.coyote_time != COYOTE_TIME and self.used_shield_surf:
                 return
-            else:
-                self.used_shield_surf = True
-                self.start_attack(ShieldSurf(self))
+            self.used_shield_surf = True
+            self.start_attack(ShieldSurf(self))
         else:
             if self.spear is not None and self.spear.mode != "gone":
                 self.spear.recall()
