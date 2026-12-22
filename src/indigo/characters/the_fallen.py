@@ -110,7 +110,9 @@ class FallenSpear(Projectile):
         self.hitbox.kby = 5
         self.hitbox.angle = 0
         self.hitbox.stun = 10
-        self.hitbox.already_hit.clear()
+        self.hitbox.already_hit = (
+            {self.stuck_target} if self.stuck_target is not None else set()
+        )
         self.hitbox.on_hit = None
         self.hitbox.set_active(True)
 
