@@ -446,13 +446,8 @@ class ShieldSurf(Move):
             # The shield ride continues and all jump charges are restored.
             return
 
-        # A normal aerial jump spends one charge, kicks the shield away,
-        # and ends the surf so that the ride cannot be reused mid-air.
-        if owner.jump_charges <= 0:
-            owner.jump_buffer = 0
-            return
-
-        owner.jump_charges -= 1
+        # Kicking away from the shield is a separate surf dismount, not a
+        # normal air jump, so it remains available after all jump charges are spent.
         owner.y_velocity = -(owner.jump_velocity + 2)
         owner.jump_buffer = 0
         owner.NoGravTimer = 0
