@@ -161,11 +161,13 @@ class FallenSpear(Projectile):
         # The spear itself is the one-way platform; no map tiles are created or changed.
         half_length = self.LENGTH / 2
         half_height = 5
+        # Align the one-way collision surface to whole pixels. Player hitboxes
+        # use integer Rect edges, so this avoids fractional-height contact drift.
         self.platform_hitbox = (
-            self.x - half_length,
-            self.y - half_height,
-            self.x + half_length,
-            self.y + half_height,
+            round(self.x - half_length),
+            round(self.y - half_height),
+            round(self.x + half_length),
+            round(self.y + half_height),
         )
         self.mode = "platform"
         self.speed = self.gravity = self.fall = 0
