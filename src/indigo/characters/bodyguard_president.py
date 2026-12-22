@@ -149,8 +149,28 @@ class PartnerProjectile(Projectile):
             owner, 24 if kind != "flag" else 44, 18 if kind != "flag" else 28,
             (0, 0), damage=damage, kbx=kbx, kby=kby, angle=hit_angle, stun=stun
         )
-        super().__init__(x, y, owner.facing, speed, 180, hb, angle=angle, gravity=gravity)
+        # The three presidential projectiles should float for much longer than ordinary throws.
+        slow_gravity = {"bill": 0.035, "nickel": 0.028, "flag": 0.032}[kind]
+        super().__init__(
+            x, y, owner.facing, speed * 0.88, 180, hb,
+            angle=angle, gravity=slow_gravity
+        )
+        visual_data = {
+            "bill": (48, 26, (220, 205, 155), "BILL", 4),
+            "nickel": (25, 25, (190, 195, 205), "5¢", 12),
+            "flag": (48, 34, (65, 105, 175), "FLAG", 4),
+        }
+        visual_w, visual_h, visual_colour, visual_label, radius = visual_data[kind]
+        self.visual = Box(
+            visual_w, visual_h, visual_colour, self.x, self.y,
+            border=2, border_colour=(35, 40, 55), radius=radius, fixed=False
+        )
+        self.visual_label = Text(
+            visual_label, self.x, self.y, 12 if kind != "nickel" else 16,
+            (35, 35, 45), outline=1, fixed=False
+        )
         self.hitbox.on_hit = self._mark_hit
+        self._update_visual()
 
     def _hit_values(self):
         if self.kind == "bill":
@@ -175,6 +195,7 @@ class PartnerProjectile(Projectile):
         self.gravity = 0
         self.fall = 0
         self.hitbox.set_active(False)
+        self._update_visual()
 
         if self.kind == "flag":
             self.flag_grabs += 1
@@ -185,9 +206,9 @@ class PartnerProjectile(Projectile):
         self.held_by = None
         self.last_holder_role = owner.active_body
         self.facing = facing
-        self.speed = speed
+        self.speed = speed * 0.88
         self.angle = angle
-        self.gravity = 0.32 if self.kind != "flag" else 0.22
+        self.gravity = {"bill": 0.035, "nickel": 0.028, "flag": 0.032}[self.kind]
         self.fall = 0
         self.lifetime = 180
         self.mode = "flight"
@@ -198,6 +219,22 @@ class PartnerProjectile(Projectile):
         self.hitbox.set_active(True)
         self.x = owner.x + 24 * facing
         self.y = owner.y - 6
+        self._update_visual()
+
+    def _update_visual(self):
+        if self.visual is None:
+            return
+        self.visual.go_to(self.x, self.y)
+        self.visual_label.go_to(self.x, self.y)
+        self.visual.visible = self.visual_label.visible = self.mode != "gone"
+
+    def _delete_visual(self):
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+        if self.visual_label is not None:
+            self.visual_label.delete()
+            self.visual_label = None
 
     def reflect(self, parrier):
         if self.mode == "burst":
@@ -210,6 +247,7 @@ class PartnerProjectile(Projectile):
         self.hitbox.delete()
         if self in projectiles:
             projectiles.remove(self)
+        self._delete_visual()
         self.mode = "gone"
 
     def _flag_burst(self):
@@ -233,6 +271,7 @@ class PartnerProjectile(Projectile):
 
     def _explode_bill(self):
         self.hitbox.delete()
+        self._delete_visual()
         size = 76 + self.pass_count * 22
         strength = 7 + self.pass_count * 2
         self.hitbox = Hitbox(
@@ -258,6 +297,7 @@ class PartnerProjectile(Projectile):
             self.x = self.held_by.x + 20 * self.held_by.facing
             self.y = self.held_by.y - 8
             self.facing = self.held_by.facing
+            self._update_visual()
             return
 
         if self.mode == "burst":
@@ -278,6 +318,7 @@ class PartnerProjectile(Projectile):
         floor_hit = tilemap.is_solid(self.x, self.y)
         if wall_hit or floor_hit:
             self.x, self.y = old_x, old_y
+            self._update_visual()
             if self.kind == "bill":
                 self._explode_bill()
             elif self.kind == "flag":
@@ -287,6 +328,7 @@ class PartnerProjectile(Projectile):
                 self._remove()
             return
 
+        self._update_visual()
         self.hitbox.place(self.x, self.y, self.facing)
         self.hitbox.check(targets, self.facing)
         if self.pending_hit:
