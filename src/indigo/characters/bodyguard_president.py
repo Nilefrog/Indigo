@@ -537,6 +537,7 @@ class BodyguardPresident(Player):
         self.partner = PartnerProxy(self, "President", self.x + 54, self.y)
         self.held_object = None
         self.used_guard_dash = False
+        self.used_guard_up = False
         self.used_shield_surf = False
         self.role_label = None
 
@@ -689,8 +690,10 @@ class BodyguardPresident(Player):
                         self.used_guard_dash = True
                     self.start_attack(PartnerDash(self))
             elif direction == "up":
-                horizontal = -1 if self.held("left") else 1 if self.held("right") else 0
-                self.start_attack(PartnerLaunch(self, horizontal))
+                if not self.used_guard_up:
+                    self.used_guard_up = True
+                    horizontal = -1 if self.held("left") else 1 if self.held("right") else 0
+                    self.start_attack(PartnerLaunch(self, horizontal))
             else:
                 self.start_attack(PartnerCrater(self))
         else:
@@ -702,6 +705,7 @@ class BodyguardPresident(Player):
         landed = not was_grounded and self.coyote_time == COYOTE_TIME
         if landed:
             self.used_guard_dash = False
+            self.used_guard_up = False
             self.used_shield_surf = False
         self.partner.update_physics(currentLevel)
 
@@ -737,6 +741,7 @@ class BodyguardPresident(Player):
         except (AttributeError, IndexError):
             self.partner.go_to(self.x + 54 * self.facing, self.y)
         self.used_guard_dash = False
+        self.used_guard_up = False
         self.used_shield_surf = False
         if hasattr(self, "nickel"):
             self.nickel = None
@@ -751,9 +756,8 @@ class BodyguardPresident(Player):
         if self.partner is not None:
             self.partner.delete()
             self.partner = None
-        if self.role_label is not None:
-            self.role_label.delete()
-            self.role_label = None
+        # Player.delete_hud() owns role_label because it is stored in hud_sprites.
+        self.role_label = None
 
 
 class PartnerTeleport(Move):
