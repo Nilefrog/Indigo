@@ -21,6 +21,23 @@ class FallenArrow(Projectile):
         super().update(targets, tilemap)
 
 
+class FallenSkySword(Projectile):
+    """The up-heavy projectile; striking a target or wall immediately starts the slam."""
+
+    def __init__(self, *args, on_contact, **kwargs):
+        self.on_contact = on_contact
+        super().__init__(*args, **kwargs)
+
+    def update(self, targets, tilemap):
+        if self not in projectiles:
+            return
+        super().update(targets, tilemap)
+        # Projectile.update removes the projectile on a successful hit or tile impact,
+        # but leaves lifetime positive. Natural expiry must not trigger the slam early.
+        if self not in projectiles and self.lifetime > 0:
+            self.on_contact(self.x, self.y)
+
+
 class FallenShieldProjectile(Projectile):
     """The shield kicked away when The Fallen spends an aerial jump."""
 
@@ -435,15 +452,16 @@ class FallenSkyLeap(Move):
             owner, 24, 24, (0, 0), damage=4, kbx=10, kby=2, angle=0, stun=10,
             colour=(185, 190, 205)
         )
-        self.sword = Projectile(
+        self.sword = FallenSkySword(
             owner.x + 12 * self.facing,
             owner.y - 10,
             self.facing,
             speed=22,
             lifetime=120,
             hitbox=sword_hit,
-            angle=65,
+            angle=55,
             gravity=0.10,
+            on_contact=self._on_sword_contact,
         )
 
     def cancel(self):
@@ -494,6 +512,26 @@ class FallenSkyLeap(Move):
         owner.go_to(*old_position)
         return False
 
+    def _begin_slam(self, sword_x=None, sword_y=None):
+        if self.state != "throw":
+            return
+        if self.sword is not None:
+            target_x = self.sword.x if sword_x is None else sword_x
+            target_y = self.sword.y if sword_y is None else sword_y
+            self._teleport_safely(target_x, target_y + 24)
+            if self.sword in projectiles:
+                self.sword.hitbox.delete()
+                projectiles.remove(self.sword)
+        self.slam.set_active(True)
+        self.state, self.timer = "slam", 60
+        self.owner.x_velocity = 4 * self.facing
+        self.owner.y_velocity = 36
+        self.owner.NoGravTimer = 2
+
+    def _on_sword_contact(self, sword_x, sword_y):
+        # Called in the same projectile update that detects a hit or wall impact.
+        self._begin_slam(sword_x, sword_y)
+
     def update(self, targets):
         owner = self.owner
         if self.state == "throw":
@@ -502,16 +540,7 @@ class FallenSkyLeap(Move):
             owner.NoGravTimer = 2
             self.timer -= 1
             if self.timer <= 0:
-                if self.sword is not None:
-                    self._teleport_safely(self.sword.x, self.sword.y + 24)
-                    if self.sword in projectiles:
-                        self.sword.hitbox.delete()
-                        projectiles.remove(self.sword)
-                self.slam.set_active(True)
-                self.state, self.timer = "slam", 60
-                owner.x_velocity = 4 * self.facing
-                owner.y_velocity = 36
-                owner.NoGravTimer = 2
+                self._begin_slam()
 
         elif self.state == "slam":
             owner.x_velocity = 4 * self.facing
@@ -626,10 +655,17 @@ class TheFallen(Player):
                     Attack(self, 1, 1, (0, 0), 1, 0, 6, 0, 0, 0, 0, 0)
                 )
             else:
+                def throw_spear(owner):
+                    owner.spear = FallenSpear(owner)
+                    # A small recoil gives the throw a little weight without becoming a launch.
+                    owner.x_velocity = -2.5 * owner.facing
+                    owner.y_velocity = -2.0
+                    owner.NoGravTimer = 3
+
                 self.start_attack(
                     Attack(
                         self, 1, 1, (0, 0), 6, 0, 10, 0, 0, 0, 0, 0,
-                        on_fire=lambda owner: setattr(owner, "spear", FallenSpear(owner)),
+                        on_fire=throw_spear,
                     )
                 )
 
