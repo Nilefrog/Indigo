@@ -242,7 +242,11 @@ class ShieldSurf(Move):
         self.shield.go_to(owner.x, owner.y + 23)
         owner.x_velocity = 15 * self.facing
 
-        if owner.pressed("heavy") and not self.started:
+        if (
+            owner.pressed("heavy")
+            and (owner.held("left") or owner.held("right"))
+            and not self.started
+        ):
             self.end(recovery=5)
             return
         self.started = False
