@@ -306,35 +306,46 @@ class PartnerProjectile(Projectile):
 
 
 class PartnerGrab(Move):
-    """A short catch window for the team's bill, nickel, or flag."""
+    """Cap'n Rex-style short lunge that catches the team's bill, nickel, or flag."""
+
+    STARTUP, LUNGE, RECOVERY = 3, 8, 6
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.timer = 14
+        self.frame = 0
+        self.caught = False
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 48, 34, (30, -2), damage=0, kbx=0, kby=0, angle=0, stun=0, colour=(140, 170, 220))
+            Hitbox(owner, 30, 30, (22, 0), damage=0, kbx=0, kby=0,
+                   angle=0, stun=0, colour=(140, 170, 220))
         )
-        self.hitbox.set_active(True)
 
     def update(self, targets):
         owner = self.owner
-        self.timer -= 1
+        current_frame = self.frame
+        self.frame += 1
         self.hitbox.place(owner.x, owner.y, self.facing)
-        reach = self.hitbox.zone._rect().inflate(20, 14)
 
-        for obj in projectiles[:]:
-            if not isinstance(obj, PartnerProjectile) or obj.owner is not owner:
-                continue
-            if obj.held_by is not None or obj.mode != "flight":
-                continue
-            if obj.hitbox.zone._rect().colliderect(reach):
-                if obj.catch(owner):
+        if not self.caught and self.STARTUP <= current_frame < self.STARTUP + self.LUNGE:
+            self.hitbox.set_active(True)
+            owner.x_velocity = 7 * self.facing
+            reach = owner._hitbox_rect().inflate(18, 8).union(self.hitbox.zone._rect())
+
+            for obj in projectiles[:]:
+                if not isinstance(obj, PartnerProjectile) or obj.owner is not owner:
+                    continue
+                if obj.held_by is not None or obj.mode != "flight":
+                    continue
+                if obj.hitbox.zone._rect().colliderect(reach) and obj.catch(owner):
                     owner.held_object = obj
-                    self.end(recovery=5)
-                    return
+                    self.caught = True
+                    owner.x_velocity = 0
+                    self.frame = self.STARTUP + self.LUNGE
+                    break
+        else:
+            self.hitbox.set_active(False)
 
-        if self.timer <= 0:
-            self.end(recovery=8)
+        if self.frame >= self.STARTUP + self.LUNGE + self.RECOVERY:
+            self.end()
 
 
 class PartnerDash(Move):
@@ -428,8 +439,7 @@ class PartnerLaunch(Move):
             self.hitbox.place(owner.x, owner.y, self.facing)
             self.hitbox.check(targets, self.facing)
             if self.burst_timer > 0:
-                self.burst.zone.x = partner.x
-                self.burst.zone.y = partner.y
+                # Keep the burst at the exact point where the Bodyguard crossed the President.
                 self.burst.check(targets, self.facing)
                 self.burst_timer -= 1
                 if self.burst_timer <= 0:
