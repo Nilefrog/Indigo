@@ -431,6 +431,8 @@ class PartnerLaunch(Move):
                 self.burst.zone.y = partner.y
                 self.burst.check(targets, self.facing)
                 self.burst_timer -= 1
+                if self.burst_timer <= 0:
+                    self.burst.set_active(False)
             self.timer -= 1
         else:
             self.hitbox.set_active(False)
