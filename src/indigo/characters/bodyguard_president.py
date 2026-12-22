@@ -364,6 +364,8 @@ class PartnerDash(Move):
             owner.x_velocity = (27 if self.boosted else 19) * self.facing
             owner.y_velocity = 0
             owner.NoGravTimer = 2
+            if owner.coyote_time != COYOTE_TIME:
+                owner.used_guard_dash = True
 
             partner = owner.partner
             if partner.role == "President" and owner._hitbox_rect().colliderect(partner._hitbox_rect()):
