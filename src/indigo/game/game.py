@@ -60,8 +60,16 @@ training = SimpleNamespace(
 )
 
 
-def others(player):  # everyone a player's attacks can hit
-    return [p for p in players if p is not player]
+def others(player):  # everyone a player's attacks can hit, including paired inactive bodies
+    targets = []
+    for fighter in players:
+        if fighter is player:
+            continue
+        targets.append(fighter)
+        partner = getattr(fighter, "inactive_partner", None)
+        if partner is not None:
+            targets.append(partner)
+    return targets
 
 
 async def start_match(entries, rules, map_index=0, online=None):
@@ -152,7 +160,13 @@ async def start_match(entries, rules, map_index=0, online=None):
             PLAYER_COLOURS[slot],
             rules.stocks if rules.is_stock else 0,
         )
+        if getattr(player, "eliminate_after_first_ko", False):
+            player.stats.stocks = 1
         player.stats.invuln = 0
+        inactive = getattr(player, "inactive_partner", None)
+        if inactive is not None:
+            inactive.facing = -player.facing
+            inactive.go_to(player.x + 54 * player.facing, player.y)
         players.append(player)
         all_stats.append(player.stats)
 
@@ -340,7 +354,9 @@ def process_kos(ko_list):
             )
             if isinstance(killer, Slice):
                 killer.slice_charge = killer.CHARGE_MAX
-        if stock_rules() and p.stats.stocks <= 0:
+        if getattr(p, "eliminate_after_first_ko", False) or (
+            stock_rules() and p.stats.stocks <= 0
+        ):
             doomed.append(p)
         else:
             respawn(p)
@@ -410,7 +426,7 @@ def step_game(frame, fighting):
             p.update_attack(others(p))
 
         for proj in projectiles[:]:  # copy, since update() removes finished projectiles
-            proj.update([p for p in players if p is not proj.owner], level)
+            proj.update(others(proj.owner), level)
 
     ko_list = [
         p
@@ -449,6 +465,9 @@ def update_ui(frame):
         else:
             stock_hud[p.slot].text = f"SCORE  {s.score}"
         p.update_hud()
+        inactive = getattr(p, "inactive_partner", None)
+        if inactive is not None:
+            inactive.visible = p.visible
         tags[p.slot].go_to(p.x, p.y - 28)
         if p.slot in crowns:
             crowns[p.slot].go_to(p.x, p.y - 58)
@@ -629,5 +648,11 @@ class CameraFocus:
     def track(self, players):
         if not players:
             return
-        self.x = sum(p.x for p in players) / len(players)
-        self.y = sum(p.y for p in players) / len(players)
+        tracked = []
+        for player in players:
+            tracked.append(player)
+            partner = getattr(player, "inactive_partner", None)
+            if partner is not None:
+                tracked.append(partner)
+        self.x = sum(p.x for p in tracked) / len(tracked)
+        self.y = sum(p.y for p in tracked) / len(tracked)
