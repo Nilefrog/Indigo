@@ -478,6 +478,8 @@ class FallenSkyLeap(Move):
             owner, 24, 24, (0, 0), damage=4, kbx=10, kby=2, angle=0, stun=10,
             colour=(185, 190, 205)
         )
+        self.sword_target = None
+        sword_hit.on_hit = self._on_sword_hit
         self.sword = FallenSkySword(
             owner.x + 12 * self.facing,
             owner.y - 10,
@@ -544,15 +546,34 @@ class FallenSkyLeap(Move):
         if self.sword is not None:
             target_x = self.sword.x if sword_x is None else sword_x
             target_y = self.sword.y if sword_y is None else sword_y
-            self._teleport_safely(target_x, target_y + 24)
+
+            if self.sword_target is not None:
+                # Lead the target by one frame of movement, then place the slam
+                # hitbox over them when the downward attack begins moving.
+                target = self.sword_target
+                predicted_x = target.x + target.x_velocity
+                predicted_y = target.y + target.y_velocity
+                owner_x = predicted_x - 36 * self.facing
+                owner_y = predicted_y - 66
+                self._teleport_safely(owner_x, owner_y)
+            else:
+                # Wall/floor impacts keep the normal sword-position teleport.
+                self._teleport_safely(target_x, target_y + 24)
+
             if self.sword in projectiles:
                 self.sword.hitbox.delete()
                 projectiles.remove(self.sword)
+        self.sword_target = None
         self.slam.set_active(True)
         self.state, self.timer = "slam", 60
         self.owner.x_velocity = 4 * self.facing
         self.owner.y_velocity = 36
         self.owner.NoGravTimer = 2
+
+    def _on_sword_hit(self, target):
+        # Remember the fighter that was struck so the follow-up slam can be
+        # positioned to intersect their knockback path.
+        self.sword_target = target
 
     def _on_sword_contact(self, sword_x, sword_y):
         # Called in the same projectile update that detects a hit or wall impact.
