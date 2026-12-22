@@ -670,8 +670,9 @@ class Casino(Player):
 
     def _borrowed_light(self, role, direction):
         previous = self.active_body
+        carrying = self.held_object is not None
         self.active_body = role
-        self._borrowed_throw_role = role
+        self._borrowed_throw_role = role if carrying else None
         BodyguardPresident._light(self, direction)
         self.active_body = previous
 
@@ -717,6 +718,7 @@ class Casino(Player):
 
     def borrow_bodyguard_neutral_light(self):
         if self.held_object is None:
+            self._borrowed_throw_role = None
             self.start_attack(PartnerGrab(self))
         else:
             self._borrowed_light("Bodyguard", "neutral")
