@@ -242,7 +242,15 @@ def end_match():
         player.delete_hud()
         player.delete()
     for proj in projectiles[:]:
-        proj.hitbox.delete()
+        cleanup = getattr(proj, "_remove", None)
+        if callable(cleanup):
+            cleanup()
+        else:
+            hitbox = getattr(proj, "hitbox", None)
+            if hitbox is not None:
+                hitbox.delete()
+            if proj in projectiles:
+                projectiles.remove(proj)
     projectiles.clear()
     for sprite in (
         list(hud_panels.values())
