@@ -1,0 +1,694 @@
+import math
+
+from indigo.game.combat.attack import Attack
+from indigo.game.combat.hitbox import Hitbox
+from indigo.game.combat.move import Move
+from indigo.game.combat.projectile import Projectile, projectiles
+from indigo.game.player import COYOTE_TIME, Player
+from indigo.GameSnake import Box, Particles, Sprite, Text
+
+
+def _horizontal_input(player):
+    if player.held("left"):
+        return -1
+    if player.held("right"):
+        return 1
+    return player.facing
+
+
+class PartnerProxy(Sprite):
+    """The inactive half of the team. It has its own position and knockback, but shares health/stats."""
+
+    def __init__(self, owner, role, x, y):
+        super().__init__("player", x, y, owner.size)
+        self.owner = owner
+        self.role = role
+        self.set_hitbox(20, 25, 0, 0)
+        self.x_velocity = 0
+        self.y_velocity = 0
+        self.gravity = owner.gravity
+        self.NoGravTimer = 0
+        self.actionableTimer = 0
+        self.coyote_time = 0
+        self.facing = owner.facing
+        self.parrying = False
+        self.parried_timer = 0
+        self.knockback_resistance = 0.05
+        self.visible = True
+
+    @property
+    def health(self):
+        return self.owner.health
+
+    @health.setter
+    def health(self, value):
+        self.owner.health = value
+
+    @property
+    def stats(self):
+        return getattr(self.owner, "stats", None)
+
+    @property
+    def damage_taken_multiplier(self):
+        return 2.0 if self.role == "President" else 0.5
+
+    def on_hit(self):
+        # Damage is shared, but being hit on the inactive body must not interrupt
+        # an attack or movement belonging to the currently controlled body.
+        pass
+
+    def update_physics(self, level):
+        if self.NoGravTimer > 0:
+            self.NoGravTimer -= 1
+        else:
+            self.y_velocity += self.gravity
+
+        if self.actionableTimer > 0:
+            self.actionableTimer -= 1
+
+        old_x, old_y = self.x, self.y
+        self.x += self.x_velocity
+        if level.touching(self):
+            self.x = old_x
+            self.x_velocity = 0
+
+        self.y += self.y_velocity
+        if level.touching(self):
+            self.y = old_y
+            if self.y_velocity >= 0:
+                self.coyote_time = COYOTE_TIME
+            self.y_velocity = 0
+        else:
+            self.coyote_time = max(0, self.coyote_time - 1)
+
+        friction = 1.0 if self.coyote_time > 0 else 0.2
+        if self.x_velocity > 0:
+            self.x_velocity = max(0, self.x_velocity - friction)
+        elif self.x_velocity < 0:
+            self.x_velocity = min(0, self.x_velocity + friction)
+
+        self.direction = 90 if self.facing > 0 else 270
+
+
+class PartnerProjectile(Projectile):
+    """A president's bill, nickel, or flag. It can be caught and thrown by either half of the team."""
+
+    def __init__(self, owner, kind, x, y, speed, angle, gravity):
+        self.kind = kind
+        self.held_by = None
+        self.last_holder_role = owner.active_body
+        self.pass_count = 0
+        self.flag_grabs = 0
+        self.pending_hit = False
+        self.mode = "flight"
+        self.burst_timer = 0
+        self.catchable = True
+
+        damage, kbx, kby, hit_angle, stun = self._hit_values()
+        hb = Hitbox(
+            owner, 24 if kind != "flag" else 44, 18 if kind != "flag" else 28,
+            (0, 0), damage=damage, kbx=kbx, kby=kby, angle=hit_angle, stun=stun
+        )
+        super().__init__(x, y, owner.facing, speed, 180, hb, angle=angle, gravity=gravity)
+        self.hitbox.on_hit = self._mark_hit
+
+    def _hit_values(self):
+        if self.kind == "bill":
+            return 4, 7, 4, 15, 10
+        if self.kind == "nickel":
+            strength = 7 + self.pass_count * 3
+            return 3, strength, strength, 65, 8
+        return 1, 3, 3, 0, 5
+
+    def _mark_hit(self, target):
+        self.pending_hit = True
+
+    def catch(self, catcher):
+        if self.held_by is not None or not self.catchable or self.owner is not catcher:
+            return False
+
+        if catcher.active_body != self.last_holder_role:
+            self.pass_count += 1
+        self.last_holder_role = catcher.active_body
+        self.held_by = catcher
+        self.speed = 0
+        self.gravity = 0
+        self.fall = 0
+        self.hitbox.set_active(False)
+
+        if self.kind == "flag":
+            self.flag_grabs += 1
+            self._flag_burst()
+        return True
+
+    def throw(self, owner, speed, angle, facing):
+        self.held_by = None
+        self.last_holder_role = owner.active_body
+        self.owner = owner
+        self.facing = facing
+        self.speed = speed
+        self.angle = angle
+        self.gravity = 0.32 if self.kind != "flag" else 0.22
+        self.fall = 0
+        self.lifetime = 180
+        self.mode = "flight"
+        self.pending_hit = False
+        self.hitbox.owner = owner
+        self.hitbox.damage, self.hitbox.kbx, self.hitbox.kby, self.hitbox.angle, self.hitbox.stun = self._hit_values()
+        self.hitbox.already_hit.clear()
+        self.hitbox.set_active(True)
+        self.x = owner.x + 24 * facing
+        self.y = owner.y - 6
+
+    def reflect(self, parrier):
+        if self.mode == "burst":
+            return
+        super().reflect(parrier)
+        self.held_by = None
+        self.last_holder_role = None
+
+    def _remove(self):
+        self.hitbox.delete()
+        if self in projectiles:
+            projectiles.remove(self)
+        self.mode = "gone"
+
+    def _flag_burst(self):
+        strength = 5 + self.flag_grabs * 2
+        Particles.burst(
+            self.x, self.y, count=18, colour=[(220, 220, 235), (120, 155, 210)],
+            speed=(3, 8), life=(10, 22), size=(2, 4), gravity=0.15
+        )
+        for facing, angle in (
+            (1, 0), (-1, 0), (1, 45), (-1, 45),
+            (1, -45), (-1, -45), (1, 90), (1, -90)
+        ):
+            hb = Hitbox(
+                self.owner, 13, 13, (0, 0), damage=2, kbx=strength,
+                kby=strength, angle=angle, stun=8
+            )
+            Projectile(
+                self.x, self.y, facing, speed=9 + self.flag_grabs,
+                lifetime=34, hitbox=hb, angle=angle, gravity=0.04
+            )
+
+    def _explode_bill(self):
+        self.hitbox.delete()
+        size = 76 + self.pass_count * 22
+        strength = 7 + self.pass_count * 2
+        self.hitbox = Hitbox(
+            self.owner, size, size, (0, 0), damage=5,
+            kbx=strength, kby=strength, angle=0, stun=12, mode="radial"
+        )
+        self.hitbox.projectile = self
+        self.hitbox.set_active(True)
+        self.mode = "burst"
+        self.speed = self.gravity = self.fall = 0
+        self.burst_timer = 5
+        Particles.burst(
+            self.x, self.y, count=30 + self.pass_count * 5,
+            colour=[(220, 220, 235), (255, 190, 85)],
+            speed=(3, 10 + self.pass_count), life=(12, 25),
+            size=(2, 5), gravity=0.18
+        )
+
+    def update(self, targets, tilemap):
+        if self.mode == "gone":
+            return
+        if self.held_by is not None:
+            self.x = self.held_by.x + 20 * self.held_by.facing
+            self.y = self.held_by.y - 8
+            self.facing = self.held_by.facing
+            return
+
+        if self.mode == "burst":
+            self.hitbox.place(self.x, self.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            self.burst_timer -= 1
+            if self.burst_timer <= 0:
+                self._remove()
+            return
+
+        old_x, old_y = self.x, self.y
+        self.fall += self.gravity
+        self.x += self.speed * math.cos(math.radians(self.angle)) * self.facing
+        if not tilemap.is_solid(self.x, self.y):
+            self.y += -self.speed * math.sin(math.radians(self.angle)) + self.fall
+
+        wall_hit = tilemap.is_solid(self.x, old_y)
+        floor_hit = tilemap.is_solid(self.x, self.y)
+        if wall_hit or floor_hit:
+            self.x, self.y = old_x, old_y
+            if self.kind == "bill":
+                self._explode_bill()
+            elif self.kind == "flag":
+                self._flag_burst()
+                self._remove()
+            else:
+                self._remove()
+            return
+
+        self.hitbox.place(self.x, self.y, self.facing)
+        self.hitbox.check(targets, self.facing)
+        if self.pending_hit:
+            self.pending_hit = False
+            if self.kind == "bill":
+                self._explode_bill()
+            elif self.kind == "flag":
+                self._flag_burst()
+                self._remove()
+            else:
+                self._remove()
+            return
+
+        self.lifetime -= 1
+        if self.lifetime <= 0:
+            self._remove()
+
+
+class PartnerGrab(Move):
+    """A short catch window for the team's bill, nickel, or flag."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.timer = 14
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 48, 34, (30, -2), damage=0, kbx=0, kby=0, angle=0, stun=0, colour=(140, 170, 220))
+        )
+        self.hitbox.set_active(True)
+
+    def update(self, targets):
+        owner = self.owner
+        self.timer -= 1
+        self.hitbox.place(owner.x, owner.y, self.facing)
+        reach = self.hitbox.zone._rect().inflate(20, 14)
+
+        for obj in projectiles[:]:
+            if not isinstance(obj, PartnerProjectile) or obj.owner is not owner:
+                continue
+            if obj.held_by is not None or obj.mode != "flight":
+                continue
+            if obj.hitbox.zone._rect().colliderect(reach):
+                if obj.catch(owner):
+                    owner.held_object = obj
+                    self.end(recovery=5)
+                    return
+
+        if self.timer <= 0:
+            self.end(recovery=8)
+
+
+class PartnerDash(Move):
+    """The bodyguard's once-per-airtime horizontal rush, empowered by passing the president."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state, self.timer = "startup", 3
+        self.boosted = False
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 72, 38, (28, 0), damage=7, kbx=13, kby=4, angle=0, stun=14, colour=(100, 135, 195))
+        )
+        owner.x_velocity = 0
+        owner.y_velocity = 0
+
+    def update(self, targets):
+        owner = self.owner
+        if self.state == "startup":
+            owner.x_velocity = 0
+            owner.y_velocity = 0
+            owner.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state, self.timer = "dash", 17
+                self.hitbox.set_active(True)
+
+        elif self.state == "dash":
+            owner.x_velocity = (27 if self.boosted else 19) * self.facing
+            owner.y_velocity = 0
+            owner.NoGravTimer = 2
+
+            partner = owner.partner
+            if partner.role == "President" and owner._hitbox_rect().colliderect(partner._hitbox_rect()):
+                self.boosted = True
+                self.hitbox.zone.width = 112
+                self.hitbox.zone.height = 52
+                self.hitbox.kbx = 19
+                self.hitbox.kby = 8
+                self.hitbox.zone.colour = (160, 105, 255)
+
+            self.hitbox.place(owner.x, owner.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            self.timer -= 1
+            if self.timer <= 0:
+                self.hitbox.set_active(False)
+                owner.x_velocity *= 0.35
+                owner.NoGravTimer = 0
+                self.end(recovery=10)
+
+
+class PartnerLaunch(Move):
+    """An upward bodyguard launch. Passing the president detonates a brief square burst around him."""
+
+    def __init__(self, owner, horizontal=0):
+        super().__init__(owner)
+        self.timer = 18
+        self.horizontal = horizontal
+        self.burst_timer = 0
+        self.burst = self.add_hitbox(
+            Hitbox(owner, 88, 88, (0, 0), damage=6, kbx=7, kby=7, angle=45, stun=12, colour=(160, 105, 255))
+        )
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 64, 92, (0, -50), damage=8, kbx=6, kby=17, angle=82, stun=16)
+        )
+        self.hitbox.set_active(True)
+        owner.x_velocity = 8 * horizontal
+        owner.y_velocity = -19
+        owner.NoGravTimer = 12
+
+    def update(self, targets):
+        owner = self.owner
+        owner.x_velocity = 8 * self.horizontal
+        if self.timer > 0:
+            owner.y_velocity = -15 if self.timer > 10 else -10
+            owner.NoGravTimer = 2
+            partner = owner.partner
+            if partner.role == "President" and owner._hitbox_rect().colliderect(partner._hitbox_rect()):
+                if self.burst_timer == 0:
+                    self.burst_timer = 5
+                    self.burst.zone.x = partner.x
+                    self.burst.zone.y = partner.y
+                    self.burst.set_active(True)
+
+            self.hitbox.place(owner.x, owner.y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            if self.burst_timer > 0:
+                self.burst.zone.x = partner.x
+                self.burst.zone.y = partner.y
+                self.burst.check(targets, self.facing)
+                self.burst_timer -= 1
+            self.timer -= 1
+        else:
+            self.hitbox.set_active(False)
+            self.burst.set_active(False)
+            owner.NoGravTimer = 0
+            self.end(recovery=10)
+
+
+class PartnerCrater(Move):
+    """Charge briefly, dive, then make a floor burst. Passing the president enlarges that burst."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.state, self.timer = "charge", 7
+        self.fall_frames = 0
+        self.amplified = False
+        self.floor_timer = 0
+        self.horizontal = 0
+        self.hitbox = self.add_hitbox(
+            Hitbox(owner, 74, 62, (0, 40), damage=9, kbx=5, kby=20, angle=-90, stun=17, colour=(115, 145, 210))
+        )
+        self.floor = self.add_hitbox(
+            Hitbox(owner, 150, 66, (0, 25), damage=6, kbx=11, kby=12, angle=65, stun=14, colour=(110, 140, 210))
+        )
+        owner.x_velocity = 0
+        owner.y_velocity = -6
+        owner.NoGravTimer = 6
+
+    def update(self, targets):
+        owner = self.owner
+        partner = owner.partner
+
+        if self.state == "charge":
+            owner.x_velocity = 0
+            owner.y_velocity = 0
+            owner.NoGravTimer = 2
+            self.timer -= 1
+            if self.timer <= 0:
+                self.state = "slam"
+                self.hitbox.set_active(True)
+                if owner.held("left"):
+                    self.horizontal = -1
+                elif owner.held("right"):
+                    self.horizontal = 1
+
+        elif self.state == "slam":
+            self.fall_frames += 1
+            owner.x_velocity = self.horizontal * 7
+            owner.y_velocity = 24
+            owner.NoGravTimer = 2
+            if partner.role == "President" and owner._hitbox_rect().colliderect(partner._hitbox_rect()):
+                self.amplified = True
+
+            if self.hitbox.check(targets, self.facing):
+                owner.x_velocity = -8 * self.facing
+                owner.y_velocity = -9
+                owner.NoGravTimer = 0
+                self.end(recovery=12)
+                return
+
+            if owner.coyote_time == COYOTE_TIME or self.fall_frames > 100:
+                self.hitbox.set_active(False)
+                if partner.role == "President" and owner._hitbox_rect().colliderect(partner._hitbox_rect()):
+                    self.amplified = True
+                self.state, self.floor_timer = "floor", 6
+                self.floor.zone.width = 220 if self.amplified else 150
+                self.floor.zone.height = 90 if self.amplified else 66
+                self.floor.offset = (0, 24)
+                self.floor.set_active(True)
+
+        elif self.state == "floor":
+            owner.x_velocity *= 0.65
+            self.floor.place(owner.x, owner.y, self.facing)
+            self.floor.check(targets, self.facing)
+            self.floor_timer -= 1
+            if self.floor_timer <= 0:
+                self.floor.set_active(False)
+                self.end(recovery=12)
+
+
+class BodyguardPresident(Player):
+    title = "Bodyguard and President"
+    blurb = "Two bodies, one health pool. Protect the President—or put him in danger."
+    sprite_name = "player"
+    preview = "player"
+
+    def __init__(self, currentLevel, name, x=None, y=None, size=100,
+                 spawnIcon="p", controls=None, pad=None, pad_controls=None, slot=None):
+        super().__init__(currentLevel, name, x, y, size, spawnIcon, controls, pad, pad_controls, slot)
+        self.active_body = "Bodyguard"
+        self.partner = PartnerProxy(self, "President", self.x + 54, self.y)
+        self.held_object = None
+        self.used_guard_dash = False
+        self.used_shield_surf = False
+        self.role_label = None
+
+    @property
+    def damage_taken_multiplier(self):
+        return 0.5 if self.active_body == "Bodyguard" else 2.0
+
+    def make_hud(self, x, y):
+        self.role_label = Text("BODYGUARD ACTIVE", x, y, 18, "white", outline=2)
+        self.hud_sprites = [self.role_label]
+
+    def update_hud(self):
+        if self.role_label is not None:
+            self.role_label.text = f"{self.active_body.upper()} ACTIVE"
+            self.role_label.colour = (125, 165, 225) if self.active_body == "Bodyguard" else (220, 190, 105)
+
+    def _swap(self):
+        partner = self.partner
+        old = (
+            self.x, self.y, self.x_velocity, self.y_velocity,
+            self.coyote_time, self.facing, self.jump_charges, self.dash_charges
+        )
+        self.go_to(partner.x, partner.y)
+        self.x_velocity, self.y_velocity = partner.x_velocity, partner.y_velocity
+        self.coyote_time, self.facing = partner.coyote_time, partner.facing
+        self.jump_charges, self.dash_charges = self.max_jump_charges, self.max_dash_charges
+
+        partner.go_to(old[0], old[1])
+        partner.x_velocity, partner.y_velocity = old[2], old[3]
+        partner.coyote_time, partner.facing = old[4], old[5]
+        self.active_body, partner.role = partner.role, self.active_body
+        self.actionableTimer = 4
+        self.actionable = False
+
+    def _throw_held(self, direction):
+        obj = self.held_object
+        if obj is None:
+            return
+        self.held_object = None
+        if direction == "up":
+            obj.throw(self, 13, 65, self.facing)
+        elif direction == "down":
+            obj.throw(self, 12, -48, self.facing)
+        elif direction == "side":
+            obj.throw(self, 18, 0, _horizontal_input(self))
+        else:
+            obj.throw(self, 10, 0, self.facing)
+
+    def _light(self, direction):
+        if self.held_object is not None:
+            self.start_attack(
+                Attack(self, 1, 1, (0, 0), 2, 0, 8, 0, 0, 0, 0, 0,
+                       on_fire=lambda owner: owner._throw_held(direction))
+            )
+            return
+
+        if direction == "neutral":
+            self.start_attack(PartnerGrab(self))
+            return
+
+        weak = self.active_body == "President"
+        damage = 2 if weak else 5
+        scale = 0.52 if weak else 1.0
+
+        if direction == "side":
+            self.start_attack(Attack(
+                self, 68, 34, (36, 0), 3, 4, 8, damage,
+                12 * scale, 4 * scale, 0, 10,
+                sprite_name=None
+            ))
+        elif direction == "up":
+            self.start_attack(Attack(
+                self, 46, 70, (0, -35), 3, 4, 8, damage,
+                4 * scale, 13 * scale, 82, 10
+            ))
+        elif direction == "down":
+            def pogo(owner):
+                owner.y_velocity = -12
+                owner.NoGravTimer = 0
+            self.start_attack(Attack(
+                self, 54, 72, (0, 38), 3, 5, 9, damage,
+                3 * scale, 15 * scale, -88, 12,
+                on_connect=pogo
+            ))
+
+    def _president_heavy(self, direction):
+        if direction == "side":
+            self.start_attack(Attack(
+                self, 1, 1, (0, 0), 7, 0, 12, 0, 0, 0, 0, 0,
+                on_fire=lambda owner: PartnerProjectile(
+                    owner, "bill", owner.x + 20 * owner.facing,
+                    owner.y - 8, 8, 0, 0.28
+                )
+            ))
+        elif direction == "up":
+            nickel = getattr(self, "nickel", None)
+            if nickel is not None and nickel in projectiles and nickel.mode == "flight":
+                self.start_attack(PartnerTeleport(self, nickel))
+            else:
+                self.start_attack(Attack(
+                    self, 1, 1, (0, 0), 5, 0, 10, 0, 0, 0, 0, 0,
+                    on_fire=lambda owner: setattr(
+                        owner, "nickel",
+                        PartnerProjectile(owner, "nickel", owner.x, owner.y - 24, 11, 75, 0.38)
+                    )
+                ))
+        elif direction == "down":
+            self.start_attack(Attack(
+                self, 1, 1, (0, 0), 6, 0, 12, 0, 0, 0, 0, 0,
+                on_fire=lambda owner: PartnerProjectile(
+                    owner, "flag", owner.x + 20 * owner.facing,
+                    owner.y - 5, 9, 0, 0.2
+                )
+            ))
+
+    def attackChecks(self, targets=()):
+        if not self.actionable or self.current_attack is not None:
+            return
+        heavy, light = self.pressed("heavy"), self.pressed("light")
+        if not (heavy or light):
+            return
+
+        down, up = self.held("down"), self.held("up")
+        side = self.held("left") or self.held("right")
+        direction = "down" if down else "up" if up else "side" if side else "neutral"
+
+        if heavy:
+            if direction == "neutral":
+                self._swap()
+            elif self.active_body == "President":
+                self._president_heavy(direction)
+            elif direction == "side":
+                grounded = self.coyote_time == COYOTE_TIME
+                if grounded or not self.used_guard_dash:
+                    if not grounded:
+                        self.used_guard_dash = True
+                    self.start_attack(PartnerDash(self))
+            elif direction == "up":
+                horizontal = -1 if self.held("left") else 1 if self.held("right") else 0
+                self.start_attack(PartnerLaunch(self, horizontal))
+            else:
+                self.start_attack(PartnerCrater(self))
+        else:
+            self._light(direction)
+
+    def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
+        super().handle_movement(currentLevel)
+        landed = not was_grounded and self.coyote_time == COYOTE_TIME
+        if landed:
+            self.used_guard_dash = False
+            self.used_shield_surf = False
+        self.partner.update_physics(currentLevel)
+
+    def should_die(self):
+        if super().should_die():
+            return True
+        from indigo.game.game import level
+        return level is not None and (
+            level.touching(self.partner, "Z") or level.touching(self.partner, "Q")
+        )
+
+    def reset_state(self):
+        super().reset_state()
+        self.active_body = "Bodyguard"
+        self.partner.role = "President"
+        self.partner.x_velocity = self.partner.y_velocity = 0
+        self.partner.NoGravTimer = 0
+        self.partner.coyote_time = 0
+        self.held_object = None
+        self.used_guard_dash = False
+        self.used_shield_surf = False
+        if hasattr(self, "nickel"):
+            self.nickel = None
+
+    def on_hit(self):
+        super().on_hit()
+
+    def cleanup(self):
+        if self.held_object is not None:
+            self.held_object._remove()
+            self.held_object = None
+        if self.partner is not None:
+            self.partner.delete()
+            self.partner = None
+        if self.role_label is not None:
+            self.role_label.delete()
+            self.role_label = None
+
+
+class PartnerTeleport(Move):
+    """President's second up-heavy press: consume the airborne nickel and blink to it."""
+
+    def __init__(self, owner, nickel):
+        super().__init__(owner)
+        self.nickel = nickel
+        self.timer = 5
+        owner.x_velocity = owner.y_velocity = 0
+        owner.NoGravTimer = 8
+
+    def update(self, targets):
+        owner = self.owner
+        owner.x_velocity = owner.y_velocity = 0
+        owner.NoGravTimer = 2
+        self.timer -= 1
+        if self.timer <= 0:
+            if self.nickel in projectiles:
+                owner.go_to(self.nickel.x, self.nickel.y)
+                self.nickel._remove()
+            owner.x_velocity = 0
+            owner.y_velocity = -5
+            owner.NoGravTimer = 2
+            self.end(recovery=8)
