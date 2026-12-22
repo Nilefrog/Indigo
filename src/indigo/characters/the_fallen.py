@@ -395,7 +395,7 @@ class TheFallen(Player):
     @property
     def damage_taken_multiplier(self):
         from indigo.game import game as _game
-        extra_enemies = max(0, len(_game.players) - 2)
+        extra_enemies = max(0, len(_game.players) - 3)
         return max(0.0, 0.75 - 0.10 * extra_enemies)
 
     @property
@@ -403,10 +403,11 @@ class TheFallen(Player):
         return 0.0 if self._knockback_immunity > 0 else 1.0
 
     def handle_movement(self, currentLevel):
+        was_grounded = self.coyote_time == COYOTE_TIME
         super().handle_movement(currentLevel)
         if self._knockback_immunity > 0:
             self._knockback_immunity -= 1
-        if self.coyote_time == COYOTE_TIME:
+        if not was_grounded and self.coyote_time == COYOTE_TIME:
             self.used_shield_surf = False
 
     def on_parry_success(self):
@@ -458,8 +459,7 @@ class TheFallen(Player):
             elif self.coyote_time != COYOTE_TIME and self.used_shield_surf:
                 return
             else:
-                if self.coyote_time != COYOTE_TIME:
-                    self.used_shield_surf = True
+                self.used_shield_surf = True
                 self.start_attack(ShieldSurf(self))
         else:
             if self.spear is not None and self.spear.mode != "gone":
