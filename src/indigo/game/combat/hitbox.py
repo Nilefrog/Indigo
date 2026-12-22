@@ -157,7 +157,8 @@ class Hitbox:  # Damaging Hitboxes
             self.damage
             * _game.match.rules.damage_mult
             * getattr(self.owner, "power", 1)
-        )  # the Damage Rate rule, and the owner's attack power (Sion's Pain Trade)
+            * getattr(target, "damage_taken_multiplier", 1.0)
+        )  # Damage Rate, attack power and any character-specific damage vulnerability
         target.health += dealt
         ms.record_hit(
             self.owner, target, dealt
