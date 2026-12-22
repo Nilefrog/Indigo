@@ -135,6 +135,7 @@ class PartnerProjectile(Projectile):
 
     def __init__(self, owner, kind, x, y, speed, angle, gravity):
         self.kind = kind
+        self.creator = owner
         self.held_by = None
         self.last_holder_role = owner.active_body
         self.pass_count = 0
