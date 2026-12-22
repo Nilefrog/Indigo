@@ -5,7 +5,7 @@ from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile, projectiles
 from indigo.game.player import COYOTE_TIME, Player
-from indigo.GameSnake import Box
+from indigo.GameSnake import Box, Text
 
 
 class FallenArrow(Projectile):
@@ -19,6 +19,60 @@ class FallenArrow(Projectile):
         # Projectile.update applies gravity itself, so undo this frame's preview.
         self.fall -= self.gravity
         super().update(targets, tilemap)
+
+
+class FallenShieldProjectile(Projectile):
+    """The shield kicked away when The Fallen spends an aerial jump."""
+
+    def __init__(self, owner, facing):
+        hitbox = Hitbox(
+            owner, 58, 20, (0, 0), damage=5, kbx=11, kby=5,
+            angle=18, stun=11, colour=(155, 170, 190)
+        )
+        super().__init__(
+            owner.x + 18 * facing, owner.y + 12, facing,
+            speed=15, lifetime=42, hitbox=hitbox, angle=12, gravity=0.24
+        )
+        self.visual = Box(
+            62, 14, (155, 170, 190), self.x, self.y,
+            border=3, border_colour=(55, 65, 85), radius=5, fixed=False
+        )
+        self.visual.direction = 90 if facing > 0 else 270
+
+    def update(self, targets, tilemap):
+        super().update(targets, tilemap)
+        if self in projectiles:
+            self.visual.go_to(self.x, self.y)
+            self.visual.direction = 90 if self.facing > 0 else 270
+        else:
+            self.visual.delete()
+
+
+class FallenBladeWave(Projectile):
+    """A travelling horizontal blade wave released after The Fallen's down-heavy slash."""
+
+    def __init__(self, owner, facing):
+        hitbox = Hitbox(
+            owner, 68, 28, (0, 0), damage=5, kbx=15, kby=2,
+            angle=0, stun=12, colour=(165, 180, 205)
+        )
+        super().__init__(
+            owner.x + 24 * facing, owner.y, facing,
+            speed=15, lifetime=48, hitbox=hitbox, angle=0, gravity=0.035
+        )
+        self.visual = Box(
+            66, 20, (145, 165, 195), self.x, self.y,
+            border=2, border_colour=(65, 80, 110), radius=4, fixed=False
+        )
+        self.visual.direction = 90 if facing > 0 else 270
+
+    def update(self, targets, tilemap):
+        super().update(targets, tilemap)
+        if self in projectiles:
+            self.visual.go_to(self.x, self.y)
+            self.visual.direction = 90 if self.facing > 0 else 270
+        else:
+            self.visual.delete()
 
 
 class FallenSpear(Projectile):
@@ -219,20 +273,31 @@ class FallenSpear(Projectile):
 
 
 class ShieldSurf(Move):
-    """Ride a shield across the floor or through the air, with an air-kick that costs no double jump."""
+    """A controlled, slower shield ride with a low front contact hitbox."""
+
+    SPEED = 10.5
 
     def __init__(self, owner):
         super().__init__(owner)
+        if owner.held("left"):
+            self.facing = -1
+        elif owner.held("right"):
+            self.facing = 1
+        owner.facing = self.facing
+
         self.started = True
         self.shield = Box(
             70, 14, (150, 165, 185), owner.x, owner.y + 23,
             border=3, border_colour=(55, 65, 85), radius=5, fixed=False
         )
-        self.kick = self.add_hitbox(
-            Hitbox(owner, 56, 34, (0, 25), damage=4, kbx=8, kby=10, angle=65, stun=10)
+        self.surf_hitbox = self.add_hitbox(
+            Hitbox(
+                owner, 48, 20, (40, 22), damage=4, kbx=9, kby=3,
+                angle=0, stun=10, colour=(125, 145, 175)
+            )
         )
-        self.kick.set_active(False)
-        owner.x_velocity = 15 * self.facing
+        self.surf_hitbox.set_active(True)
+        owner.x_velocity = self.SPEED * self.facing
 
     def cancel(self):
         if self.shield is not None:
@@ -240,10 +305,43 @@ class ShieldSurf(Move):
             self.shield = None
         super().cancel()
 
+    def _head_jump(self, targets):
+        owner = self.owner
+        if owner.y_velocity < 0:
+            return False
+
+        player_rect = owner._hitbox_rect()
+        player_bottom_offset = player_rect.bottom - owner.y
+        for target in targets:
+            if target is owner or target.y <= owner.y:
+                continue
+            target_rect = target._hitbox_rect()
+            if player_rect.right <= target_rect.left or player_rect.left >= target_rect.right:
+                continue
+
+            # Treat the top of a nearby fighter as a temporary platform.
+            vertical_gap = target_rect.top - player_rect.bottom
+            if not -14 <= vertical_gap <= 25:
+                continue
+
+            owner.y = target_rect.top - player_bottom_offset
+            owner.y_velocity = -owner.jump_velocity
+            owner.coyote_time = 0
+            owner.jump_charges = owner.max_jump_charges
+            owner.jump_buffer = 0
+            owner.NoGravTimer = 0
+            return True
+        return False
+
+    def _kick_shield_away(self):
+        owner = self.owner
+        if self.shield is not None:
+            self.shield.delete()
+            self.shield = None
+        FallenShieldProjectile(owner, self.facing)
+
     def update(self, targets):
         owner = self.owner
-        self.shield.go_to(owner.x, owner.y + 23)
-        owner.x_velocity = 15 * self.facing
 
         if (
             owner.pressed("heavy")
@@ -254,22 +352,45 @@ class ShieldSurf(Move):
             return
         self.started = False
 
-        if owner.pressed("jump"):
-            grounded = owner.coyote_time == COYOTE_TIME
-            if grounded:
-                owner.y_velocity = -owner.jump_velocity
-                owner.NoGravTimer = 0
-                self.end(recovery=4)
-                return
+        owner.facing = self.facing
+        owner.x_velocity = self.SPEED * self.facing
+        if self.shield is not None:
+            self.shield.go_to(owner.x, owner.y + 23)
+            self.shield.direction = 90 if self.facing > 0 else 270
 
-            # Air-kick: never touches jump_charges, so the normal double jump is preserved.
-            self.kick.set_active(True)
-            self.kick.place(owner.x, owner.y, self.facing)
-            hit = self.kick.check(targets, self.facing)
-            self.kick.set_active(False)
-            owner.y_velocity = -15 if hit else -12
+        self.surf_hitbox.place(owner.x, owner.y, self.facing)
+        self.surf_hitbox.check(targets, self.facing)
+
+        if not owner.pressed("jump"):
+            return
+
+        grounded = owner.coyote_time == COYOTE_TIME
+        if grounded:
+            # A normal floor jump, without interrupting the surf.
+            owner.y_velocity = -owner.jump_velocity
+            owner.coyote_time = 0
+            owner.jump_buffer = 0
             owner.NoGravTimer = 0
-            owner.used_shield_surf = True
+            return
+
+        if self._head_jump(targets):
+            # Landing on another fighter's head behaves like a grounded jump.
+            # The shield ride continues and all jump charges are restored.
+            return
+
+        # A normal aerial jump spends one charge, kicks the shield away,
+        # and ends the surf so that the ride cannot be reused mid-air.
+        if owner.jump_charges <= 0:
+            owner.jump_buffer = 0
+            return
+
+        owner.jump_charges -= 1
+        owner.y_velocity = -(owner.jump_velocity + 2)
+        owner.jump_buffer = 0
+        owner.NoGravTimer = 0
+        owner.used_shield_surf = True
+        self._kick_shield_away()
+        self.end(recovery=7)
 
 
 class FallenSkyLeap(Move):
@@ -277,10 +398,13 @@ class FallenSkyLeap(Move):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.state, self.timer = "throw", 11
+        self.state, self.timer = "throw", 36
         self.sword = None
         self.slam = self.add_hitbox(
-            Hitbox(owner, 132, 76, (0, 48), damage=9, kbx=13, kby=25, angle=-82, stun=20)
+            Hitbox(
+                owner, 108, 54, (32, 30), damage=9,
+                kbx=15, kby=28, angle=-75, stun=20
+            )
         )
         self.slam.set_active(False)
         owner.x_velocity = 0
@@ -288,18 +412,18 @@ class FallenSkyLeap(Move):
         owner.NoGravTimer = 3
 
         sword_hit = Hitbox(
-            owner, 54, 12, (0, 0), damage=4, kbx=10, kby=2, angle=0, stun=10,
+            owner, 24, 24, (0, 0), damage=4, kbx=10, kby=2, angle=0, stun=10,
             colour=(185, 190, 205)
         )
         self.sword = Projectile(
             owner.x + 12 * self.facing,
             owner.y - 10,
             self.facing,
-            speed=15,
-            lifetime=40,
+            speed=22,
+            lifetime=120,
             hitbox=sword_hit,
             angle=75,
-            gravity=0.25,
+            gravity=0.10,
         )
 
     def cancel(self):
@@ -317,19 +441,19 @@ class FallenSkyLeap(Move):
             self.timer -= 1
             if self.timer <= 0:
                 if self.sword is not None:
-                    owner.go_to(self.sword.x, self.sword.y + 44)
+                    owner.go_to(self.sword.x, self.sword.y + 24)
                     if self.sword in projectiles:
                         self.sword.hitbox.delete()
                         projectiles.remove(self.sword)
                 self.slam.set_active(True)
                 self.state, self.timer = "slam", 60
-                owner.x_velocity = 0
-                owner.y_velocity = 20
+                owner.x_velocity = 4 * self.facing
+                owner.y_velocity = 36
                 owner.NoGravTimer = 2
 
         elif self.state == "slam":
-            owner.x_velocity = 0
-            owner.y_velocity = 20
+            owner.x_velocity = 4 * self.facing
+            owner.y_velocity = 36
             owner.NoGravTimer = 2
             self.slam.place(owner.x, owner.y, self.facing)
             if self.slam.check(targets, self.facing):
@@ -391,6 +515,13 @@ class TheFallen(Player):
         self.used_shield_surf = False
         self._knockback_immunity = 0
         self._known_kills = 0
+        self.novissime_label = None
+
+    def make_hud(self, x, y):
+        self.novissime_label = Text(
+            "novissime", x, y, 22, (185, 195, 215), outline=2
+        )
+        self.hud_sprites = [self.novissime_label]
 
     @property
     def damage_taken_multiplier(self):
@@ -450,7 +581,7 @@ class TheFallen(Player):
             return
 
         if down:
-            self.start_attack(FallenSpin(self))
+            self.down_heavy()
         elif up:
             self.start_attack(FallenSkyLeap(self))
         elif side:
@@ -489,12 +620,12 @@ class TheFallen(Player):
     def bow_shot(self):
         def fire(owner):
             hb = Hitbox(
-                owner, 26, 9, (0, 0), damage=5, kbx=12, kby=11,
-                angle=55, stun=12, colour=(185, 190, 205)
+                owner, 26, 9, (0, 0), damage=5, kbx=12, kby=8,
+                angle=12, stun=12, colour=(185, 190, 205)
             )
             FallenArrow(
                 owner.x + 18 * owner.facing, owner.y - 8, owner.facing,
-                speed=15, lifetime=65, hitbox=hb, angle=55, gravity=0.22
+                speed=20, lifetime=65, hitbox=hb, angle=12, gravity=0.20
             )
         self.start_attack(Attack(self, 1, 1, (0, 0), 5, 0, 12, 0, 0, 0, 0, 0, on_fire=fire))
 
@@ -516,6 +647,19 @@ class TheFallen(Player):
             self, 62, 82, (0, 42), 3, 5, 10, 6, 3, 23, -90, 14,
             on_connect=pogo
         ))
+
+    def down_heavy(self):
+        def fire(owner):
+            FallenBladeWave(owner, owner.facing)
+
+        self.start_attack(
+            Attack(
+                self, 96, 40, (48, 0),
+                startup=5, active=4, recovery=14,
+                damage=9, knockbackx=19, knockbacky=3,
+                angle=0, stun=16, on_fire=fire
+            )
+        )
 
     def cleanup(self):
         if self.spear is not None:
