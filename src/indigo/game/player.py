@@ -313,6 +313,29 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
                 if hit_drop_platform is not None:
                     break
 
+            # A Fallen spear lodged in a wall provides its own one-way collision
+            # surface. This is kept separate from the TileMap so no tiles are spawned.
+            from indigo.game import game as _game
+
+            for fighter in _game.players:
+                spear = getattr(fighter, "spear", None)
+                platform = getattr(spear, "platform_hitbox", None)
+                if spear is None or spear.mode != "platform" or platform is None:
+                    continue
+
+                platform_left, platform_top, platform_right, _ = platform
+                horizontal_overlap = (
+                    new_rect.right > platform_left
+                    and new_rect.left < platform_right
+                )
+                crossed_top = (
+                    old_rect.bottom <= platform_top
+                    and new_rect.bottom >= platform_top
+                )
+                if horizontal_overlap and crossed_top:
+                    if hit_drop_platform is None or platform_top < hit_drop_platform:
+                        hit_drop_platform = platform_top
+
         if currentLevel.touching(self) or hit_drop_platform is not None:
             self.coyote_time = COYOTE_TIME
             if hit_drop_platform is not None:
