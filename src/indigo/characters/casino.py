@@ -716,7 +716,10 @@ class Casino(Player):
         return obj
 
     def borrow_bodyguard_neutral_light(self):
-        self._borrowed_light("Bodyguard", "neutral")
+        if self.held_object is None:
+            self.start_attack(PartnerGrab(self))
+        else:
+            self._borrowed_light("Bodyguard", "neutral")
 
     def borrow_bodyguard_side_light(self):
         self._borrowed_light("Bodyguard", "side")
@@ -937,6 +940,30 @@ class Casino(Player):
             (MrClaus, "side_heavy", {}),
             (MrClaus, "down_heavy", {}),
             (MrClaus, "christmas_tree", {}),
+            # Bodyguard and President
+            (Casino, "borrow_bodyguard_neutral_light", {}),
+            (Casino, "borrow_bodyguard_side_light", {}),
+            (Casino, "borrow_bodyguard_up_light", {}),
+            (Casino, "borrow_bodyguard_down_light", {}),
+            (Casino, "borrow_bodyguard_side_heavy", {}),
+            (Casino, "borrow_bodyguard_up_heavy", {}),
+            (Casino, "borrow_bodyguard_down_heavy", {}),
+            (Casino, "borrow_president_neutral_light", {}),
+            (Casino, "borrow_president_side_light", {}),
+            (Casino, "borrow_president_up_light", {}),
+            (Casino, "borrow_president_down_light", {}),
+            (Casino, "borrow_president_side_heavy", {}),
+            (Casino, "borrow_president_up_heavy", {}),
+            (Casino, "borrow_president_down_heavy", {}),
+            # The Fallen
+            (Casino, "borrow_fallen_bow", {}),
+            (Casino, "borrow_fallen_side_light", {}),
+            (Casino, "borrow_fallen_up_light", {}),
+            (Casino, "borrow_fallen_down_light", {}),
+            (Casino, "borrow_fallen_neutral_heavy", {}),
+            (Casino, "borrow_fallen_side_heavy", {}),
+            (Casino, "borrow_fallen_up_heavy", {}),
+            (Casino, "borrow_fallen_down_heavy", {}),
             # Casino's own other moves
             (Casino, "coin_throw", {}),
             (Casino, "wide_roll", {}),
