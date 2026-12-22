@@ -1031,6 +1031,16 @@ class Casino(Player):
     def reset_state(self):
         self.stop_storm()
         self.stop_sleigh_projectiles()
+        for projectile in projectiles[:]:
+            if isinstance(projectile, PartnerProjectile) and projectile.creator is self:
+                projectile._remove()
+        if self.spear is not None:
+            self.spear._remove()
+            self.spear = None
+        self.held_object = None
+        self.nickel = None
+        self.active_body = "Bodyguard"
+        self.used_guard_dash = self.used_guard_up = self.used_shield_surf = False
         if self.present is not None:
             self.present.delete()
             if self.present in projectiles:
@@ -1089,6 +1099,9 @@ class Casino(Player):
             self.used_down_heavy = False
             self.used_sleigh = False
             self.claus_dash_chain = 0
+            self.used_guard_dash = False
+            self.used_guard_up = False
+            self.used_shield_surf = False
         self.was_grounded = grounded
         if self.claus_dash_cooldown > 0:
             self.claus_dash_cooldown -= 1
@@ -1137,6 +1150,13 @@ class Casino(Player):
     def cleanup(self):
         self.stop_storm()
         self.stop_sleigh_projectiles()
+        for projectile in projectiles[:]:
+            if isinstance(projectile, PartnerProjectile) and projectile.creator is self:
+                projectile._remove()
+        if self.spear is not None:
+            self.spear._remove()
+            self.spear = None
+        self.held_object = None
         if self.present is not None:
             self.present.delete()
             if self.present in projectiles:
