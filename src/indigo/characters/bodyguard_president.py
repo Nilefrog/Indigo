@@ -30,6 +30,10 @@ class PartnerProxy(Sprite):
         self.NoGravTimer = 0
         self.actionableTimer = 0
         self.coyote_time = 0
+        self.max_jump_charges = owner.max_jump_charges
+        self.max_dash_charges = owner.max_dash_charges
+        self.jump_charges = self.max_jump_charges
+        self.dash_charges = self.max_dash_charges
         self.facing = owner.facing
         self.parrying = False
         self.parried_timer = 0
@@ -58,6 +62,7 @@ class PartnerProxy(Sprite):
         pass
 
     def update_physics(self, level):
+        was_grounded = self.coyote_time == COYOTE_TIME
         if self.NoGravTimer > 0:
             self.NoGravTimer -= 1
         else:
@@ -106,6 +111,13 @@ class PartnerProxy(Sprite):
             self.y_velocity = 0
         else:
             self.coyote_time = max(0, self.coyote_time - 1)
+
+        if self.coyote_time == COYOTE_TIME:
+            self.jump_charges = self.max_jump_charges
+            self.dash_charges = self.max_dash_charges
+        elif was_grounded:
+            self.jump_charges = self.max_jump_charges
+            self.dash_charges = self.max_dash_charges
 
         friction = 1.0 if self.coyote_time > 0 else 0.2
         if self.x_velocity > 0:
@@ -536,14 +548,19 @@ class BodyguardPresident(Player):
             self.x, self.y, self.x_velocity, self.y_velocity,
             self.coyote_time, self.facing, self.jump_charges, self.dash_charges
         )
-        self.go_to(partner.x, partner.y)
-        self.x_velocity, self.y_velocity = partner.x_velocity, partner.y_velocity
-        self.coyote_time, self.facing = partner.coyote_time, partner.facing
-        self.jump_charges, self.dash_charges = self.max_jump_charges, self.max_dash_charges
+        partner_state = (
+            partner.x, partner.y, partner.x_velocity, partner.y_velocity,
+            partner.coyote_time, partner.facing, partner.jump_charges, partner.dash_charges
+        )
+        self.go_to(partner_state[0], partner_state[1])
+        self.x_velocity, self.y_velocity = partner_state[2], partner_state[3]
+        self.coyote_time, self.facing = partner_state[4], partner_state[5]
+        self.jump_charges, self.dash_charges = partner_state[6], partner_state[7]
 
         partner.go_to(old[0], old[1])
         partner.x_velocity, partner.y_velocity = old[2], old[3]
         partner.coyote_time, partner.facing = old[4], old[5]
+        partner.jump_charges, partner.dash_charges = old[6], old[7]
         self.active_body, partner.role = partner.role, self.active_body
         self.actionableTimer = 4
         self.actionable = False
@@ -687,6 +704,8 @@ class BodyguardPresident(Player):
         self.partner.NoGravTimer = 0
         self.partner.coyote_time = 0
         self.partner.actionableTimer = 0
+        self.partner.jump_charges = self.partner.max_jump_charges
+        self.partner.dash_charges = self.partner.max_dash_charges
         self.partner.knockback_resistance = 0.05
         self.partner.facing = -self.facing
         try:
