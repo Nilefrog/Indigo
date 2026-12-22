@@ -29,7 +29,6 @@ from indigo.characters.slice import Slice
 from indigo.characters.the_fallen import (
     FallenSpear,
     FallenSkyLeap,
-    FallenSpin,
     ShieldSurf,
     TheFallen,
 )
@@ -829,7 +828,7 @@ class Casino(Player):
         self.start_attack(FallenSkyLeap(self))
 
     def borrow_fallen_down_heavy(self):
-        self.start_attack(FallenSpin(self))
+        TheFallen.down_heavy(self)
 
     def _borrowed_moves(self):
         g = self.coyote_time == COYOTE_TIME
