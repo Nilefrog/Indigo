@@ -181,7 +181,14 @@ class FallenSpear(Projectile):
         self.mode = "return"
         self.returning = True
         self.gravity = self.fall = 0
-        self.stuck_target = self.stuck_target if self.stuck_target is not None else None
+        if self.stuck_target is not None:
+            # Re-anchor the spear to the target's current position before the pull begins.
+            self.x = self.stuck_target.x - 28 * self.facing
+            self.y = self.stuck_target.y
+            self.stuck_target.x_velocity = 0
+            self.stuck_target.y_velocity = 0
+            self.stuck_target.NoGravTimer = 2
+            self.visual.go_to(self.x, self.y)
         self.hitbox.owner = self.fallen_owner
         self.hitbox.damage = 4
         self.hitbox.kbx = 7
@@ -250,23 +257,45 @@ class FallenSpear(Projectile):
 
         if self.mode == "return":
             owner = self.fallen_owner
+            old_x, old_y = self.x, self.y
             dx, dy = owner.x - self.x, owner.y - self.y
-            distance = math.hypot(dx, dy) or 1
-            if self.stuck_target is not None:
-                target = self.stuck_target
-                target.x_velocity = dx / distance * self.TARGET_PULL_SPEED
-                target.y_velocity = dy / distance * self.TARGET_PULL_SPEED
+            distance = math.hypot(dx, dy)
+            travel = min(self.RECALL_SPEED, distance)
+
+            if distance > 0:
+                self.x += dx / distance * travel
+                self.y += dy / distance * travel
+
+            target = self.stuck_target
+            if target is not None:
+                # Keep the speared fighter fixed to the same offset from the spear.
+                # Matching the spear's per-frame movement prevents the two from drifting apart.
+                target.x = self.x + 28 * self.facing
+                target.y = self.y
                 target.NoGravTimer = 2
-            if distance <= 24:
-                self._remove()
-                return
-            self.x += dx / distance * self.RECALL_SPEED
-            self.y += dy / distance * self.RECALL_SPEED
+
+                if distance <= self.RECALL_SPEED:
+                    target.x_velocity = 0
+                    target.y_velocity = 0
+                    target.NoGravTimer = 0
+                else:
+                    target.x_velocity = self.x - old_x
+                    target.y_velocity = self.y - old_y
+
             self.hitbox.place(self.x, self.y, self.facing)
             self.hitbox.check(targets, self.facing)
             self.visual.go_to(self.x, self.y)
+
+            if distance <= self.RECALL_SPEED:
+                self._remove()
+                return
+
             self.lifetime -= 1
             if self.lifetime <= 0:
+                if target is not None:
+                    target.x_velocity = 0
+                    target.y_velocity = 0
+                    target.NoGravTimer = 0
                 self._remove()
             return
 
