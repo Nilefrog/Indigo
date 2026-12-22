@@ -42,8 +42,15 @@ def training_on_hit(attacker, target, dealt):
 def training_reset():
     """Everyone back to their spawn point, _projectile.projectiles gone, dummy back to its preset damage."""
     for proj in _projectile.projectiles[:]:
-        proj.hitbox.delete()
-        _projectile.projectiles.remove(proj)
+        cleanup = getattr(proj, "_remove", None)
+        if callable(cleanup):
+            cleanup()
+        else:
+            hitbox = getattr(proj, "hitbox", None)
+            if hitbox is not None:
+                hitbox.delete()
+            if proj in _projectile.projectiles:
+                _projectile.projectiles.remove(proj)
     for p in _game.players:
         px, py = _game.level.find(p.spawnIcon)[0]
         p.reset_state()
