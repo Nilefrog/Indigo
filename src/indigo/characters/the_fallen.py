@@ -84,10 +84,10 @@ class FallenBladeWave(Projectile):
         )
         super().__init__(
             owner.x + 24 * facing, owner.y, facing,
-            speed=15, lifetime=48, hitbox=hitbox, angle=0, gravity=0
+            speed=14.5, lifetime=46, hitbox=hitbox, angle=0, gravity=0
         )
         self.visual = Box(
-            14, 64, (145, 165, 195), self.x, self.y,
+            14, 60, (145, 165, 195), self.x, self.y,
             border=2, border_colour=(65, 80, 110), radius=4, fixed=False
         )
         self.visual.direction = 90 if facing > 0 else 270
