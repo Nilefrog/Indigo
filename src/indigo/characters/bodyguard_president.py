@@ -144,7 +144,7 @@ class PartnerProjectile(Projectile):
     def throw(self, owner, speed, angle, facing):
         self.held_by = None
         self.last_holder_role = owner.active_body
-        self.owner = owner
+        self.hitbox.owner = owner
         self.facing = facing
         self.speed = speed
         self.angle = angle
@@ -486,6 +486,10 @@ class BodyguardPresident(Player):
     def damage_taken_multiplier(self):
         return 0.5 if self.active_body == "Bodyguard" else 2.0
 
+    @property
+    def inactive_partner(self):
+        return self.partner
+
     def make_hud(self, x, y):
         self.role_label = Text("BODYGUARD ACTIVE", x, y, 18, "white", outline=2)
         self.hud_sprites = [self.role_label]
@@ -642,13 +646,26 @@ class BodyguardPresident(Player):
         )
 
     def reset_state(self):
+        if self.held_object is not None:
+            self.held_object._remove()
+            self.held_object = None
         super().reset_state()
         self.active_body = "Bodyguard"
         self.partner.role = "President"
         self.partner.x_velocity = self.partner.y_velocity = 0
         self.partner.NoGravTimer = 0
         self.partner.coyote_time = 0
-        self.held_object = None
+        self.partner.actionableTimer = 0
+        self.partner.knockback_resistance = 0.05
+        self.partner.facing = -self.facing
+        try:
+            from indigo.game import game as _game
+            if _game.level is not None:
+                px, py = _game.level.find(self.spawnIcon)[0]
+                self.go_to(px, py)
+                self.partner.go_to(px + 54 * self.facing, py)
+        except (AttributeError, IndexError):
+            self.partner.go_to(self.x + 54 * self.facing, self.y)
         self.used_guard_dash = False
         self.used_shield_surf = False
         if hasattr(self, "nickel"):
