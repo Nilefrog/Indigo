@@ -24,7 +24,7 @@ class _Screen:
         self.background = "white"
         self._freeze = 0  # how many frames of hitstop are still waiting to be played
         self._parry_flash_frames = 0
-        self._parry_flash_duration = 7
+        self._parry_flash_duration = 16
         self.frame_hooks = []  # called at the start of every frame (Remote.py checks phone buttons)
         self.overlays = []  # called with the finished picture just before it is shown (QR code, phone view)
         self._screen_set()
@@ -88,7 +88,7 @@ class _Screen:
         await asyncio.sleep(0)
 
     # Briefly recolours the whole scene for a successful parry.
-    def parry_flash(self, frames=7):
+    def parry_flash(self, frames=16):
         self._parry_flash_frames = max(self._parry_flash_frames, int(frames))
 
     def _draw_parry_flash(self, advance):
