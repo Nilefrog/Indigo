@@ -238,6 +238,9 @@ def end_match():
         gamble.flip.delete()
     for player in players:
         player.cancel_attack()
+        glitch_status = getattr(player, "_glitch_status", None)
+        if glitch_status is not None:
+            glitch_status.delete()
         player.cleanup()
         player.delete_hud()
         player.delete()
@@ -304,6 +307,9 @@ def eliminate(player):
     player.stats.out_order = match.out_counter
     death_effects(player)
     player.cancel_attack()
+    glitch_status = getattr(player, "_glitch_status", None)
+    if glitch_status is not None:
+        glitch_status.delete()
     player.cleanup()
     player.delete_hud()
     player.delete()
@@ -469,11 +475,12 @@ def update_ui(frame):
             panel.y += (hud_panel_targets[p.slot] - panel.y) * 0.2
             if abs(hud_panel_targets[p.slot] - panel.y) < 0.5:
                 panel.y = hud_panel_targets[p.slot]
+        intangible = getattr(p, "_sys_intangible", False)
         if s.invuln > 0:  # respawn shield: blink, count down
             s.invuln -= 1
-            p.visible = s.invuln == 0 or (s.invuln // 4) % 2 == 0
+            p.visible = (s.invuln == 0 or (s.invuln // 4) % 2 == 0) and not intangible
         else:
-            p.visible = True
+            p.visible = not intangible
         hud[p.slot].text = f"P{p.slot + 1}  {int(p.health)}%"
         if stock_rules():
             stock_hud[p.slot].text = f"STOCKS  {s.stocks}"
@@ -483,6 +490,9 @@ def update_ui(frame):
         else:
             stock_hud[p.slot].text = f"SCORE  {s.score}"
         p.update_hud()
+        glitch_status = getattr(p, "_glitch_status", None)
+        if glitch_status is not None:
+            glitch_status.update()
         inactive = getattr(p, "inactive_partner", None)
         if inactive is not None:
             inactive.visible = p.visible
