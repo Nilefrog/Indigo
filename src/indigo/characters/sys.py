@@ -254,6 +254,10 @@ class SysScreenwipe(Move):
         )
         if stacks <= 0:
             return
+
+        # Screenwipe consumes the entire Glitched meter after reading its tier.
+        clear_glitch(status_target)
+
         if stacks <= 2:
             # Strip horizontal momentum and give only a tiny upward nudge.
             target.x_velocity = 0
@@ -306,7 +310,7 @@ class SysPhase(Move):
         super().__init__(owner)
         self.state = "stall"
         self.timer = 8
-        self.flight_time = 30
+        self.flight_time = 45
         self.exit_time = 6
         self.dx = self.dy = 0
         self.circle = None
