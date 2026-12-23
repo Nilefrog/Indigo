@@ -157,7 +157,7 @@ class SysMultiHit(Move):
 
 
 class SysGlitchField(Projectile):
-    """A stationary, independent field that pulses Glitched after Sys can move again."""
+    """A stationary, parryable field that pulses damage and applies Glitched."""
 
     def __init__(self, owner):
         self.creator = owner
@@ -182,14 +182,15 @@ class SysGlitchField(Projectile):
             92,
             76,
             (0, 0),
-            damage=0,
+            damage=1,
             kbx=0,
-            kby=0,
+            kby=0.8,
             angle=90,
             stun=0,
             colour=GLITCH_COLOURS[1],
             hitstop=0,
         )
+        hitbox.on_hit = apply_glitch
         super().__init__(
             self.field_x,
             self.field_y,
@@ -201,27 +202,18 @@ class SysGlitchField(Projectile):
             ignore_tiles=True,
         )
 
+    def reflect(self, parrier):
+        # A successful parry dispels the field; it never transfers or applies Glitched.
+        self.delete()
+
     def update(self, targets, tilemap):
         if self.frame in self.pulse_frames:
             self.visual.alpha = 190
+            self.hitbox.already_hit.clear()
+            self.hitbox.set_active(True)
             self.hitbox.place(self.x, self.y, self.facing)
-            field_rect = self.hitbox.zone._rect()
-            pulse_hits = set()
-            for target in targets:
-                status_target = _glitch_status_target(target)
-                if status_target in pulse_hits:
-                    continue
-                stats = getattr(status_target, "stats", None)
-                if stats is not None and stats.invuln > 0:
-                    continue
-                if getattr(target, "parrying", False):
-                    continue
-                if target._hitbox_rect().colliderect(field_rect):
-                    pulse_hits.add(status_target)
-                    apply_glitch(status_target)
-                    # A tiny lift, without hitstun or cancelling the target's move.
-                    target.y_velocity = min(target.y_velocity, -1.0)
-                    target.NoGravTimer = max(target.NoGravTimer, 2)
+            self.hitbox.check(targets, self.facing)
+            self.hitbox.set_active(False)
         elif self.visual is not None:
             self.visual.alpha = max(55, self.visual.alpha - 7)
 
