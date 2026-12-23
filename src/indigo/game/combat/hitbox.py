@@ -67,6 +67,7 @@ class Hitbox:  # Damaging Hitboxes
             None  # set by Projectile, so a parry knows to reflect instead of stun
         )
         self.on_hit = None  # optional function(target), called whenever this hitbox lands a hit (not a parried one)
+        self.on_parried = None  # optional function(target), called when this hitbox is parried
         self._ghosts = []  # see-through copies of this hitbox that have gone through a portal
         self._deleted = False
 
@@ -154,6 +155,8 @@ class Hitbox:  # Damaging Hitboxes
                     target
                 )  # parried melee: attacker is stunned and left open
             target.on_parry_success()
+            if self.on_parried:
+                self.on_parried(target)
             return False
         hitsfx = ["Dmg", "Dmg2", "Dmg3"]
         Sound.play(hitsfx[random_number(0, 2)])
