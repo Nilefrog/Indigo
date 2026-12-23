@@ -95,15 +95,24 @@ class _Screen:
         if self._parry_flash_frames <= 0:
             return
 
-        # Convert the finished frame to grayscale, then map its shadows to
-        # deep indigo and its highlights to a cool blue-lavender.
-        tint = pygame.transform.grayscale(self.surface)
-        tint.fill((90, 140, 175), special_flags=pygame.BLEND_RGB_MULT)
-        tint.fill((35, 20, 70), special_flags=pygame.BLEND_RGB_ADD)
+        # Crush the image into a bold two-colour duotone: dark indigo
+        # shadows and bright icy-cyan highlights. This is deliberately a
+        # posterized palette swap, not a translucent colour tint.
+        grayscale = pygame.transform.grayscale(self.surface)
+        duotone = pygame.Surface(self.surface.get_size()).convert()
+        duotone.fill((28, 12, 62))
+        pygame.transform.threshold(
+            duotone,
+            grayscale,
+            (0, 0, 0),
+            (132, 132, 132),
+            (165, 238, 255),
+            inverse_set=True,
+        )
 
         progress = self._parry_flash_frames / self._parry_flash_duration
-        tint.set_alpha(round(220 * progress))
-        self.surface.blit(tint, (0, 0))
+        duotone.set_alpha(round(245 * progress))
+        self.surface.blit(duotone, (0, 0))
 
         # Hitstop redraws the same frame, so the effect only advances with gameplay.
         if advance:
