@@ -205,17 +205,20 @@ class SysSideHeavy(Move):
             y = owner.y
             self.hitbox.place(x, y, self.facing)
             self.hitbox.check(targets, self.facing)
-            self.visual.go_to(x, y)
+            if self.visual is not None:
+                self.visual.go_to(x, y)
         elif self.frame == self.startup + self.active:
             self.hitbox.set_active(False)
 
         self.frame += 1
         if self.frame >= self.total_frames:
-            self.visual.delete()
+            # end() calls cancel(), which owns visual cleanup.
             self.end()
 
     def cancel(self):
-        self.visual.delete()
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
         super().cancel()
 
 
