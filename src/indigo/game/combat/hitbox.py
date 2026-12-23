@@ -112,6 +112,10 @@ class Hitbox:  # Damaging Hitboxes
         for t in targets:
             if self._deleted:  # a parry can cancel the whole move mid-loop
                 break
+            # Sys's phase move is fully intangible: don't consume this hitbox's
+            # one-hit allowance while the fighter is phased.
+            if getattr(t, "_sys_intangible", False):
+                continue
             if t in self.already_hit:
                 continue
             for rect, centre in boxes:
@@ -157,8 +161,9 @@ class Hitbox:  # Damaging Hitboxes
             self.damage
             * _game.match.rules.damage_mult
             * getattr(self.owner, "power", 1)
+            * getattr(self.owner, "glitch_attack_multiplier", 1.0)
             * getattr(target, "damage_taken_multiplier", 1.0)
-        )  # Damage Rate, attack power and any character-specific damage vulnerability
+        )  # Damage Rate, attack power, Glitched attacker bonus, and target vulnerability
         target.health += dealt
         ms.record_hit(
             self.owner, target, dealt
@@ -193,7 +198,10 @@ class Hitbox:  # Damaging Hitboxes
             vx, vy = math.cos(a) * facing, -math.sin(a)
 
         target.on_hit()  # cancels whatever the victim was doing (first, it releases the move's lock)
-        knockback_scale = getattr(self.owner, "knockback_power", 1.0)
+        knockback_scale = (
+            getattr(self.owner, "knockback_power", 1.0)
+            * getattr(self.owner, "glitch_knockback_multiplier", 1.0)
+        )
         knockback_resistance = getattr(target, "knockback_resistance", 1.0)
         target.x_velocity = (
             vx * self.kbx * scale * knockback_scale * knockback_resistance
