@@ -23,6 +23,8 @@ class _Screen:
         self.running = True
         self.background = "white"
         self._freeze = 0  # how many frames of hitstop are still waiting to be played
+        self._parry_flash_frames = 0
+        self._parry_flash_duration = 7
         self.frame_hooks = []  # called at the start of every frame (Remote.py checks phone buttons)
         self.overlays = []  # called with the finished picture just before it is shown (QR code, phone view)
         self._screen_set()
@@ -78,11 +80,34 @@ class _Screen:
         _rt.Stage._draw_frame(advance)
         for overlay in self.overlays:  # finished-picture hooks (QR code, phone view)
             overlay(self.surface)
+        self._draw_parry_flash(advance)
         pygame.display.flip()
         self.surface.fill(self.background)
         _rt._clock.tick(self.fps)
         # Hand control back to the browser for a moment (required on the web, free on desktop).
         await asyncio.sleep(0)
+
+    # Briefly recolours the whole scene for a successful parry.
+    def parry_flash(self, frames=7):
+        self._parry_flash_frames = max(self._parry_flash_frames, int(frames))
+
+    def _draw_parry_flash(self, advance):
+        if self._parry_flash_frames <= 0:
+            return
+
+        # Convert the finished frame to grayscale, then map its shadows to
+        # deep indigo and its highlights to a cool blue-lavender.
+        tint = pygame.transform.grayscale(self.surface)
+        tint.fill((90, 140, 175), special_flags=pygame.BLEND_RGB_MULT)
+        tint.fill((35, 20, 70), special_flags=pygame.BLEND_RGB_ADD)
+
+        progress = self._parry_flash_frames / self._parry_flash_duration
+        tint.set_alpha(round(220 * progress))
+        self.surface.blit(tint, (0, 0))
+
+        # Hitstop redraws the same frame, so the effect only advances with gameplay.
+        if advance:
+            self._parry_flash_frames -= 1
 
     # Freezes the whole game for a few frames. Great for making big hits feel heavy!
     # Example: Screen.hitstop(6) freezes for 6 frames (a tenth of a second at 60 fps)
