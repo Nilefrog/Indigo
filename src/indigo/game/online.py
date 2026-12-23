@@ -17,7 +17,13 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 ONLINE_BUILD = Network.build_id(
     [
         os.path.join(_HERE, f)
-        for f in ("Platform_Fighter.py", "GameSnake.py", "MatchSystem.py")
+        for f in (
+            "Platform_Fighter.py",
+            "GameSnake.py",
+            "MatchSystem.py",
+            "../characters/characters.py",
+            "../characters/sys.py",
+        )
     ]
 )
 
