@@ -217,9 +217,14 @@ class SysScreenwipe(Move):
         if self.startup <= self.frame < self.startup + self.active:
             # Unmarked fighters are deliberately excluded from the wipe's collision test.
             self.hitbox.place(Stage.camera.x, Stage.camera.y, 1)
+            seen_targets = set()
             for target in targets:
-                if getattr(_glitch_status_target(target), "glitch_stacks", 0) > 0:
-                    self.hitbox.check([target], 1)
+                status_target = _glitch_status_target(target)
+                if status_target in seen_targets:
+                    continue
+                seen_targets.add(status_target)
+                if getattr(status_target, "glitch_stacks", 0) > 0:
+                    self.hitbox.check([status_target], 1)
         elif self.frame == self.startup + self.active:
             self.hitbox.set_active(False)
 
@@ -376,7 +381,8 @@ class SysTrailSegment:
             hitstop=0,
         )
         self.hitbox.on_hit = apply_glitch
-        self.hitbox.set_active(True)
+        # This is a status-only collision: test the hidden hitbox's rectangle
+        # manually so touching the trail does not cancel movement or attacks.
         self.hitbox.already_hit = shared_hits
         self.visual = Box(
             10,
@@ -395,7 +401,16 @@ class SysTrailSegment:
         if self.done:
             return
         self.hitbox.place(self.x, self.y, 1)
-        self.hitbox.check(targets, 1)
+        trail_rect = self.hitbox.zone._rect()
+        for target in targets:
+            if target in self.hitbox.already_hit:
+                continue
+            target_stats = getattr(target, "stats", None)
+            if target_stats is not None and target_stats.invuln > 0:
+                continue
+            if target._hitbox_rect().colliderect(trail_rect):
+                self.hitbox.already_hit.add(target)
+                apply_glitch(target)
         self.life -= 1
         self.visual.alpha = max(0, int(105 * self.life / 22))
         if self.life <= 0:
