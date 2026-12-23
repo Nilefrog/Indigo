@@ -26,7 +26,7 @@ from indigo.characters.sion import (
     Sion,
 )
 from indigo.characters.slice import Slice
-from indigo.characters.sys import Sys
+from indigo.characters.sys import Sys, SysArcProjectile
 from indigo.characters.the_fallen import (
     FallenSpear,
     FallenSkyLeap,
@@ -1045,7 +1045,13 @@ class Casino(Player):
         self.stop_storm()
         self.stop_sleigh_projectiles()
         for projectile in projectiles[:]:
-            if isinstance(projectile, PartnerProjectile) and projectile.creator is self:
+            if (
+                isinstance(projectile, (PartnerProjectile, SysArcProjectile))
+                and (
+                    getattr(projectile, "creator", None) is self
+                    or isinstance(projectile, PartnerProjectile) and projectile.creator is self
+                )
+            ):
                 projectile._remove()
         if self.spear is not None:
             self.spear._remove()
@@ -1166,7 +1172,7 @@ class Casino(Player):
         self.stop_storm()
         self.stop_sleigh_projectiles()
         for projectile in projectiles[:]:
-            if isinstance(projectile, PartnerProjectile) and projectile.creator is self:
+            if isinstance(projectile, (PartnerProjectile, SysArcProjectile)) and projectile.creator is self:
                 projectile._remove()
         if self.spear is not None:
             self.spear._remove()
