@@ -156,72 +156,77 @@ class SysMultiHit(Move):
             self.end()
 
 
-class SysSideHeavy(Move):
-    """A travelling glitch packet that advances out from Sys and marks one target."""
+class SysGlitchField(Move):
+    """A lingering corruption field that repeatedly applies Glitched without interrupting."""
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.startup = 5
+        self.startup = 8
         self.active = 30
-        self.recovery = 12
+        self.recovery = 16
         self.total_frames = self.startup + self.active + self.recovery
         self.frame = 0
-        self.travelled = 0
-        self.hitbox = self.add_hitbox(
-            Hitbox(
-                owner,
-                38,
-                38,
-                (24, 0),
-                damage=4,
-                kbx=9,
-                kby=1.5,
-                angle=0,
-                stun=10,
-                colour=GLITCH_COLOURS[1],
-                hitstop=0,
-            )
+        self.pulse_frames = (self.startup, self.startup + 10, self.startup + 20)
+        self.pulse_hits = set()
+        self.field_x = owner.x + self.facing * 72
+        self.field_y = owner.y
+        self.zone = Zone(
+            self.field_x,
+            self.field_y,
+            92,
+            76,
+            GLITCH_COLOURS[1],
         )
-        self.hitbox.on_hit = apply_glitch
+        self.zone.visible = False
         self.visual = Box(
-            30,
-            30,
+            92,
+            76,
             (100, 45, 190),
-            owner.x + self.facing * 24,
-            owner.y,
-            border=2,
-            border_colour=GLITCH_COLOURS[1],
-            radius=3,
+            self.field_x,
+            self.field_y,
+            alpha=65,
+            border=3,
+            border_colour=GLITCH_COLOURS[0],
+            radius=8,
             fixed=False,
         )
 
+    def _pulse(self, targets):
+        self.pulse_hits.clear()
+        self.visual.alpha = 190
+        for target in targets:
+            status_target = _glitch_status_target(target)
+            if status_target in self.pulse_hits:
+                continue
+            stats = getattr(status_target, "stats", None)
+            if stats is not None and stats.invuln > 0:
+                continue
+            if getattr(target, "parrying", False):
+                continue
+            if target._hitbox_rect().colliderect(self.zone._rect()):
+                self.pulse_hits.add(status_target)
+                apply_glitch(status_target)
+
     def update(self, targets):
-        owner = self.owner
-        if self.frame == self.startup:
-            self.hitbox.set_active(True)
-        if self.startup <= self.frame < self.startup + self.active:
-            self.travelled += 7
-            x = owner.x + self.facing * (24 + self.travelled)
-            y = owner.y
-            self.hitbox.place(x, y, self.facing)
-            self.hitbox.check(targets, self.facing)
-            if self.visual is not None:
-                self.visual.go_to(x, y)
-        elif self.frame == self.startup + self.active:
-            self.hitbox.set_active(False)
+        if self.frame in self.pulse_frames:
+            self._pulse(targets)
+
+        if self.visual is not None and self.frame not in self.pulse_frames:
+            self.visual.alpha = max(55, self.visual.alpha - 7)
 
         self.frame += 1
         if self.frame >= self.total_frames:
-            # end() calls cancel(), which owns visual cleanup.
             self.end()
 
     def cancel(self):
-        # The visual is independent of the hitbox; clear its reference before
-        # deleting it so interrupted/end-of-move cleanup is safe and idempotent.
         visual = self.visual
         self.visual = None
         if visual is not None:
             visual.delete()
+        zone = self.zone
+        self.zone = None
+        if zone is not None:
+            zone.delete()
         super().cancel()
 
 
@@ -313,7 +318,7 @@ class SysScreenwipe(Move):
 
 
 class SysPhase(Move):
-    """Brief stall, invulnerable directional phase, then a Glitched upward burst."""
+    """Brief stall, visible directional phase, then a Glitched upward burst."""
 
     def __init__(self, owner):
         super().__init__(owner)
@@ -835,7 +840,7 @@ class Sys(Player):
         self.start_attack(SysScreenwipe(self))
 
     def sys_side_heavy(self):
-        self.start_attack(SysSideHeavy(self))
+        self.start_attack(SysGlitchField(self))
 
     def sys_up_heavy(self):
         if self.used_sys_phase:
