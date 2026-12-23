@@ -24,6 +24,8 @@ class _Screen:
         self.background = "white"
         self._freeze = 0  # how many frames of hitstop are still waiting to be played
         self._parry_flash_frames = 0
+        self._parry_flash_hold = 0
+        self._parry_flash_fade = 16
         self._parry_flash_duration = 16
         self.frame_hooks = []  # called at the start of every frame (Remote.py checks phone buttons)
         self.overlays = []  # called with the finished picture just before it is shown (QR code, phone view)
@@ -87,17 +89,18 @@ class _Screen:
         # Hand control back to the browser for a moment (required on the web, free on desktop).
         await asyncio.sleep(0)
 
-    # Briefly recolours the whole scene for a successful parry.
-    def parry_flash(self, frames=16):
-        self._parry_flash_frames = max(self._parry_flash_frames, int(frames))
+    # Recolours the whole scene and holds it during the parry freeze.
+    def parry_flash(self, hold_frames=60, fade_frames=16):
+        self._parry_flash_hold = max(self._parry_flash_hold, int(hold_frames))
+        self._parry_flash_fade = max(self._parry_flash_fade, int(fade_frames))
+        self._parry_flash_frames = self._parry_flash_fade
 
     def _draw_parry_flash(self, advance):
-        if self._parry_flash_frames <= 0:
+        if self._parry_flash_frames <= 0 and self._parry_flash_hold <= 0:
             return
 
         # Crush the image into a bold two-colour duotone: dark indigo
-        # shadows and bright icy-cyan highlights. This is deliberately a
-        # posterized palette swap, not a translucent colour tint.
+        # shadows and bright icy-cyan highlights.
         grayscale = pygame.transform.grayscale(self.surface)
         duotone = pygame.Surface(self.surface.get_size()).convert()
         duotone.fill((28, 12, 62))
@@ -110,13 +113,21 @@ class _Screen:
             inverse_set=True,
         )
 
-        progress = self._parry_flash_frames / self._parry_flash_duration
-        duotone.set_alpha(round(245 * progress))
+        # Stay fully polarized during the hold, then fade back to normal.
+        if self._parry_flash_hold > 0:
+            alpha = 255
+        else:
+            progress = self._parry_flash_frames / max(1, self._parry_flash_fade)
+            alpha = round(255 * progress)
+        duotone.set_alpha(alpha)
         self.surface.blit(duotone, (0, 0))
 
-        # Hitstop redraws the same frame, so the effect only advances with gameplay.
+        # Neither phase advances during hitstop redraws.
         if advance:
-            self._parry_flash_frames -= 1
+            if self._parry_flash_hold > 0:
+                self._parry_flash_hold -= 1
+            elif self._parry_flash_frames > 0:
+                self._parry_flash_frames -= 1
 
     # Freezes the whole game for a few frames. Great for making big hits feel heavy!
     # Example: Screen.hitstop(6) freezes for 6 frames (a tenth of a second at 60 fps)
