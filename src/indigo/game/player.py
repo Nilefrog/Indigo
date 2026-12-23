@@ -403,6 +403,10 @@ class Player(Sprite):  # Generalised Player, Superclass for each Character
     def reset_state(self):
         """Back to a clean slate (used when respawning)."""
         self.cancel_attack()
+        glitch_status = getattr(self, "_glitch_status", None)
+        if glitch_status is not None:
+            glitch_status.delete()
+        self._sys_intangible = False
         self.actionableTimer = 0
         self.NoGravTimer = 0
         self.parryTimer = 0
