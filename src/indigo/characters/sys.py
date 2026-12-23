@@ -6,7 +6,7 @@ from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile, projectiles
 from indigo.game.player import COYOTE_TIME, Player
-from indigo.GameSnake import Box, Screen, Stage, Zone
+from indigo.GameSnake import Box, Screen, Stage
 
 
 GLITCH_MAX = 5
@@ -156,28 +156,15 @@ class SysMultiHit(Move):
             self.end()
 
 
-class SysGlitchField(Move):
-    """A lingering corruption field that repeatedly applies Glitched without interrupting."""
+class SysGlitchField(Projectile):
+    """A stationary, independent field that pulses Glitched after Sys can move again."""
 
     def __init__(self, owner):
-        super().__init__(owner)
-        self.startup = 8
-        self.active = 30
-        self.recovery = 16
-        self.total_frames = self.startup + self.active + self.recovery
+        self.creator = owner
         self.frame = 0
-        self.pulse_frames = (self.startup, self.startup + 10, self.startup + 20)
-        self.pulse_hits = set()
-        self.field_x = owner.x + self.facing * 72
+        self.pulse_frames = (0, 10, 20)
+        self.field_x = owner.x + owner.facing * 72
         self.field_y = owner.y
-        self.zone = Zone(
-            self.field_x,
-            self.field_y,
-            92,
-            76,
-            GLITCH_COLOURS[1],
-        )
-        self.zone.visible = False
         self.visual = Box(
             92,
             76,
@@ -190,44 +177,85 @@ class SysGlitchField(Move):
             radius=8,
             fixed=False,
         )
+        hitbox = Hitbox(
+            owner,
+            92,
+            76,
+            (0, 0),
+            damage=0,
+            kbx=0,
+            kby=0,
+            angle=90,
+            stun=0,
+            colour=GLITCH_COLOURS[1],
+            hitstop=0,
+        )
+        super().__init__(
+            self.field_x,
+            self.field_y,
+            owner.facing,
+            speed=0,
+            lifetime=31,
+            hitbox=hitbox,
+            pierce=True,
+            ignore_tiles=True,
+        )
 
-    def _pulse(self, targets):
-        self.pulse_hits.clear()
-        self.visual.alpha = 190
-        for target in targets:
-            status_target = _glitch_status_target(target)
-            if status_target in self.pulse_hits:
-                continue
-            stats = getattr(status_target, "stats", None)
-            if stats is not None and stats.invuln > 0:
-                continue
-            if getattr(target, "parrying", False):
-                continue
-            if target._hitbox_rect().colliderect(self.zone._rect()):
-                self.pulse_hits.add(status_target)
-                apply_glitch(status_target)
-
-    def update(self, targets):
+    def update(self, targets, tilemap):
         if self.frame in self.pulse_frames:
-            self._pulse(targets)
-
-        if self.visual is not None and self.frame not in self.pulse_frames:
+            self.visual.alpha = 190
+            self.hitbox.place(self.x, self.y, self.facing)
+            field_rect = self.hitbox.zone._rect()
+            pulse_hits = set()
+            for target in targets:
+                status_target = _glitch_status_target(target)
+                if status_target in pulse_hits:
+                    continue
+                stats = getattr(status_target, "stats", None)
+                if stats is not None and stats.invuln > 0:
+                    continue
+                if getattr(target, "parrying", False):
+                    continue
+                if target._hitbox_rect().colliderect(field_rect):
+                    pulse_hits.add(status_target)
+                    apply_glitch(status_target)
+                    # A tiny lift, without hitstun or cancelling the target's move.
+                    target.y_velocity = min(target.y_velocity, -1.0)
+                    target.NoGravTimer = max(target.NoGravTimer, 2)
+        elif self.visual is not None:
             self.visual.alpha = max(55, self.visual.alpha - 7)
 
         self.frame += 1
-        if self.frame >= self.total_frames:
-            self.end()
+        self.lifetime -= 1
+        if self.lifetime <= 0:
+            self.delete()
 
-    def cancel(self):
-        visual = self.visual
-        self.visual = None
-        if visual is not None:
-            visual.delete()
-        zone = self.zone
-        self.zone = None
-        if zone is not None:
-            zone.delete()
-        super().cancel()
+    def delete(self):
+        if self in projectiles:
+            projectiles.remove(self)
+        self.hitbox.delete()
+        if self.visual is not None:
+            self.visual.delete()
+            self.visual = None
+        self.lifetime = 0
+
+
+class SysGlitchFieldCast(Move):
+    """Brief placement animation; the field itself persists independently."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.startup = 8
+        self.total_frames = self.startup
+        self.frame = 0
+        self.placed = False
+
+    def update(self, targets):
+        self.frame += 1
+        if not self.placed and self.frame >= self.startup:
+            self.placed = True
+            SysGlitchField(self.owner)
+            self.end(recovery=0)
 
 
 class SysScreenwipe(Move):
@@ -716,7 +744,7 @@ class Sys(Player):
 
     def _remove_owned_projectiles(self):
         for projectile in projectiles[:]:
-            if isinstance(projectile, SysArcProjectile) and projectile.creator is self:
+            if isinstance(projectile, (SysArcProjectile, SysGlitchField)) and projectile.creator is self:
                 projectile._remove()
 
     def reset_state(self):
@@ -840,7 +868,7 @@ class Sys(Player):
         self.start_attack(SysScreenwipe(self))
 
     def sys_side_heavy(self):
-        self.start_attack(SysGlitchField(self))
+        self.start_attack(SysGlitchFieldCast(self))
 
     def sys_up_heavy(self):
         if self.used_sys_phase:
