@@ -1,6 +1,8 @@
 import asyncio
 import tracemalloc
 
+import pygame
+
 tracemalloc.start()
 
 from indigo.game.game import (
@@ -17,6 +19,7 @@ def main():
 
     # Allows the Screen to be Moved and Altered
     Screen.set_resizable(True)
+    pygame.display.set_caption("Indigo")
 
     asyncio.run(async_main())
 
