@@ -860,6 +860,14 @@ class Sys(Player):
         self.start_attack(SysScreenwipe(self))
 
     def sys_side_heavy(self):
+        # Keep only one Glitch Field active per Sys at a time.
+        if any(
+            isinstance(projectile, SysGlitchField)
+            and projectile.creator is self
+            and projectile.lifetime > 0
+            for projectile in projectiles
+        ):
+            return
         self.start_attack(SysGlitchFieldCast(self))
 
     def sys_up_heavy(self):
