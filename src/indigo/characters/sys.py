@@ -83,8 +83,17 @@ class GlitchStatus:
             self.target.glitch_knockback_multiplier = 1.0
 
 
+def _glitch_status_target(target):
+    """Map Bodyguard/President's inactive proxy back to its shared-health owner."""
+    owner = getattr(target, "owner", None)
+    if owner is not None and getattr(owner, "inactive_partner", None) is target:
+        return owner
+    return target
+
+
 def apply_glitch(target, amount=1):
     """Apply one Glitched stack, capped at five, and refresh its overhead points."""
+    target = _glitch_status_target(target)
     if target is None:
         return 0
     status = getattr(target, "_glitch_status", None)
@@ -176,7 +185,10 @@ class SysScreenwipe(Move):
         self.hitbox.on_hit = self._resolve_target
 
     def _resolve_target(self, target):
-        stacks = min(GLITCH_MAX, max(0, int(getattr(target, "glitch_stacks", 0))))
+        status_target = _glitch_status_target(target)
+        stacks = min(
+            GLITCH_MAX, max(0, int(getattr(status_target, "glitch_stacks", 0)))
+        )
         if stacks <= 0:
             return
         if stacks <= 2:
@@ -192,7 +204,7 @@ class SysScreenwipe(Move):
             target.y_velocity = dy / distance * 10
             target.NoGravTimer = 0
         else:
-            target.force_ko = True
+            status_target.force_ko = True
 
     def update(self, targets):
         owner = self.owner
@@ -207,8 +219,10 @@ class SysScreenwipe(Move):
             # Unmarked fighters are deliberately excluded from the wipe's collision test.
             self.hitbox.place(Stage.camera.x, Stage.camera.y, 1)
             for target in targets:
-                if getattr(target, "glitch_stacks", 0) > 0:
+                if getattr(_glitch_status_target(target), "glitch_stacks", 0) > 0:
                     self.hitbox.check([target], 1)
+        elif self.frame == self.startup + self.active:
+            self.hitbox.set_active(False)
 
         self.frame += 1
         if self.frame >= self.total_frames:
@@ -407,6 +421,7 @@ class SysArcProjectile(Projectile):
     MAX_TRAIL_SEGMENTS = 80
 
     def __init__(self, owner, grounded):
+        self.creator = owner
         self.grounded_throw = grounded
         self.motion_speed = self.OUTBOUND_START_SPEED
         self.state = "outbound"
@@ -601,11 +616,22 @@ class Sys(Player):
         if grounded and not was_grounded:
             self.used_sys_phase = False
 
+    def _remove_owned_projectiles(self):
+        for projectile in projectiles[:]:
+            if isinstance(projectile, SysArcProjectile) and projectile.creator is self:
+                projectile._remove()
+
     def reset_state(self):
+        self._remove_owned_projectiles()
         self.used_sys_phase = False
         self._sys_intangible = False
         clear_glitch(self)
         super().reset_state()
+
+    def cleanup(self):
+        self._remove_owned_projectiles()
+        self._sys_intangible = False
+        clear_glitch(self)
 
     def attackChecks(self, targets=()):
         if not self.actionable or self.current_attack is not None:
