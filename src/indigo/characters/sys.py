@@ -162,22 +162,22 @@ class SysSideHeavy(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.startup = 5
-        self.active = 20
-        self.recovery = 10
+        self.active = 30
+        self.recovery = 12
         self.total_frames = self.startup + self.active + self.recovery
         self.frame = 0
         self.travelled = 0
         self.hitbox = self.add_hitbox(
             Hitbox(
                 owner,
-                34,
-                34,
+                38,
+                38,
                 (24, 0),
-                damage=2,
-                kbx=3,
-                kby=2,
+                damage=4,
+                kbx=9,
+                kby=1.5,
                 angle=0,
-                stun=7,
+                stun=10,
                 colour=GLITCH_COLOURS[1],
                 hitstop=0,
             )
@@ -200,7 +200,7 @@ class SysSideHeavy(Move):
         if self.frame == self.startup:
             self.hitbox.set_active(True)
         if self.startup <= self.frame < self.startup + self.active:
-            self.travelled += 4
+            self.travelled += 7
             x = owner.x + self.facing * (24 + self.travelled)
             y = owner.y
             self.hitbox.place(x, y, self.facing)
@@ -216,9 +216,12 @@ class SysSideHeavy(Move):
             self.end()
 
     def cancel(self):
-        if self.visual is not None:
-            self.visual.delete()
-            self.visual = None
+        # The visual is independent of the hitbox; clear its reference before
+        # deleting it so interrupted/end-of-move cleanup is safe and idempotent.
+        visual = self.visual
+        self.visual = None
+        if visual is not None:
+            visual.delete()
         super().cancel()
 
 
@@ -416,13 +419,7 @@ class SysPhase(Move):
                 self.circle.go_to(owner.x, owner.y)
 
             # Neutral heavy cleanly exits the phase; it never cancels the move.
-            neutral_heavy = (
-                owner.pressed("heavy")
-                and not owner.held("left")
-                and not owner.held("right")
-                and not owner.held("up")
-                and not owner.held("down")
-            )
+            neutral_heavy = owner.pressed("heavy")
             self.timer -= 1
             if neutral_heavy or self.timer <= 0:
                 self._begin_exit()
