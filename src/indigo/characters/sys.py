@@ -362,7 +362,8 @@ class SysPhase(Move):
         self._read_direction()
         self.state = "flight"
         self.timer = self.flight_time
-        self.owner._sys_intangible = True
+        # Phase is a visual/movement state only; Sys remains fully hittable.
+        self.owner._sys_intangible = False
         self.owner.visible = False
         self.circle = Box(
             38,
@@ -411,7 +412,7 @@ class SysPhase(Move):
             return
 
         if self.state == "flight":
-            owner._sys_intangible = True
+            owner._sys_intangible = False
             # Re-read the directional inputs every frame so all eight directions
             # (and direction changes mid-flight) remain available.
             self._read_direction()
