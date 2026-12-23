@@ -361,7 +361,7 @@ class SysPhase(Move):
 
 
 class SysTrailSegment:
-    """A short-lived square in the returning projectile's damaging/glitching trail."""
+    """A short-lived, status-only square in the returning projectile's Glitched trail."""
 
     def __init__(self, owner, x, y, shared_hits):
         self.x, self.y = x, y
@@ -403,14 +403,15 @@ class SysTrailSegment:
         self.hitbox.place(self.x, self.y, 1)
         trail_rect = self.hitbox.zone._rect()
         for target in targets:
-            if target in self.hitbox.already_hit:
+            status_target = _glitch_status_target(target)
+            if status_target in self.hitbox.already_hit:
                 continue
-            target_stats = getattr(target, "stats", None)
+            target_stats = getattr(status_target, "stats", None)
             if target_stats is not None and target_stats.invuln > 0:
                 continue
             if target._hitbox_rect().colliderect(trail_rect):
-                self.hitbox.already_hit.add(target)
-                apply_glitch(target)
+                self.hitbox.already_hit.add(status_target)
+                apply_glitch(status_target)
         self.life -= 1
         self.visual.alpha = max(0, int(105 * self.life / 22))
         if self.life <= 0:
