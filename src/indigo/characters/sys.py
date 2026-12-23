@@ -834,7 +834,7 @@ class Sys(Player):
         self.start_attack(SysSideHeavy(self))
 
     def sys_up_heavy(self):
-        if self.coyote_time == COYOTE_TIME or self.used_sys_phase:
+        if self.used_sys_phase:
             return
         self.used_sys_phase = True
         self.start_attack(SysPhase(self))
