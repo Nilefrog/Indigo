@@ -23,6 +23,10 @@ ONLINE_BUILD = Network.build_id(
             "MatchSystem.py",
             "../characters/characters.py",
             "../characters/sys.py",
+            "../characters/casino.py",
+            "combat/hitbox.py",
+            "player.py",
+            "game.py",
         )
     ]
 )
