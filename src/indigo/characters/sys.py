@@ -1,6 +1,5 @@
 import math
 
-import indigo.game.game as _game
 from indigo.Controls import PLAYER_COLOURS
 from indigo.game.combat.attack import Attack
 from indigo.game.combat.hitbox import Hitbox
