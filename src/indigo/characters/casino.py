@@ -26,6 +26,7 @@ from indigo.characters.sion import (
     Sion,
 )
 from indigo.characters.slice import Slice
+from indigo.characters.sys import Sys
 from indigo.characters.the_fallen import (
     FallenSpear,
     FallenSkyLeap,
@@ -600,6 +601,7 @@ class Casino(Player):
         self.used_guard_dash = False
         self.used_guard_up = False
         self.used_shield_surf = False
+        self.used_sys_phase = False
         self.spear = None
         self.nickel = None
 
@@ -619,6 +621,7 @@ class Casino(Player):
         MrClaus,
         BodyguardPresident,
         TheFallen,
+        Sys,
     )
 
     def __getattr__(self, name):
@@ -965,6 +968,15 @@ class Casino(Player):
             (Casino, "borrow_fallen_side_heavy", {}),
             (Casino, "borrow_fallen_up_heavy", {}),
             (Casino, "borrow_fallen_down_heavy", {}),
+            # Sys
+            (Sys, "sys_neutral_light", {}),
+            (Sys, "sys_side_light", {}),
+            (Sys, "sys_up_light", {}),
+            (Sys, "sys_down_light", {}),
+            (Sys, "sys_neutral_heavy", {}),
+            (Sys, "sys_side_heavy", {}),
+            (Sys, "sys_up_heavy", {}),
+            (Sys, "sys_down_heavy", {}),
             # Casino's own other moves
             (Casino, "coin_throw", {}),
             (Casino, "wide_roll", {}),
@@ -1042,6 +1054,7 @@ class Casino(Player):
         self.nickel = None
         self.active_body = "Bodyguard"
         self.used_guard_dash = self.used_guard_up = self.used_shield_surf = False
+        self.used_sys_phase = False
         if self.present is not None:
             self.present.delete()
             if self.present in projectiles:
@@ -1103,6 +1116,7 @@ class Casino(Player):
             self.used_guard_dash = False
             self.used_guard_up = False
             self.used_shield_surf = False
+            self.used_sys_phase = False
         self.was_grounded = grounded
         if self.claus_dash_cooldown > 0:
             self.claus_dash_cooldown -= 1
