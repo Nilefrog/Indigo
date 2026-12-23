@@ -155,6 +155,7 @@ class Hitbox:  # Damaging Hitboxes
                     target
                 )  # parried melee: attacker is stunned and left open
             target.on_parry_success()
+            Screen.parry_flash()
             if self.on_parried:
                 self.on_parried(target)
             return False
