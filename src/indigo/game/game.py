@@ -496,8 +496,10 @@ def update_ui(frame):
         inactive = getattr(p, "inactive_partner", None)
         if inactive is not None:
             inactive.visible = p.visible
+        tags[p.slot].visible = not intangible
         tags[p.slot].go_to(p.x, p.y - 28)
         if p.slot in crowns:
+            crowns[p.slot].visible = not intangible
             crowns[p.slot].go_to(p.x, p.y - 58)
     ui.feed.update()
     ui.banner.update()
