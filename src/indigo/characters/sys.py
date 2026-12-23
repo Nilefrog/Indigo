@@ -6,7 +6,7 @@ from indigo.game.combat.hitbox import Hitbox
 from indigo.game.combat.move import Move
 from indigo.game.combat.projectile import Projectile, projectiles
 from indigo.game.player import COYOTE_TIME, Player
-from indigo.GameSnake import Box, Screen, Stage
+from indigo.GameSnake import Box, Screen, Stage, Zone
 
 
 GLITCH_MAX = 5
