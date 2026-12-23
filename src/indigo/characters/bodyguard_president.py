@@ -23,8 +23,7 @@ class PartnerProxy(Sprite):
         super().__init__("player", x, y, owner.size)
         self.owner = owner
         self.role = role
-        # A generous catch/interaction area makes passing between the two bodies easier.
-        self.set_hitbox(72, 72, 0, 0)
+        self.set_hitbox(20, 25, 0, 0)
         self.x_velocity = 0
         self.y_velocity = 0
         self.gravity = owner.gravity
@@ -386,7 +385,7 @@ class PartnerGrab(Move):
         self.frame = 0
         self.caught = False
         self.hitbox = self.add_hitbox(
-            Hitbox(owner, 30, 30, (22, 0), damage=0, kbx=0, kby=0,
+            Hitbox(owner, 72, 72, (22, 0), damage=0, kbx=0, kby=0,
                    angle=0, stun=0, colour=(140, 170, 220))
         )
 
