@@ -198,7 +198,9 @@ class SysScreenwipe(Move):
         elif stacks <= 4:
             dx = target.x - Stage.camera.x
             dy = target.y - Stage.camera.y
-            distance = math.hypot(dx, dy) or 1
+            distance = math.hypot(dx, dy)
+            if distance == 0:
+                dx, dy, distance = 0, -1, 1
             target.x_velocity = dx / distance * 10
             target.y_velocity = dy / distance * 10
             target.NoGravTimer = 0
