@@ -10,6 +10,7 @@ from indigo.characters.mr_claus import MrClaus
 from indigo.characters.rend import Rend
 from indigo.characters.sion import Sion
 from indigo.characters.slice import Slice
+from indigo.characters.sys import Sys
 from indigo.characters.the_fallen import TheFallen
 from indigo.characters.the_watcher import Watcher
 from indigo.characters.ven import Ven
@@ -30,4 +31,5 @@ CHARACTERS = {
     "Godhunter": Godhunter,
     "Mr Claus": MrClaus,
     "The Fallen": TheFallen,
+    "Sys": Sys,
 }
