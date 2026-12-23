@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from indigo import MatchSystem as ms
+from indigo.characters.sys import clear_glitch
 from indigo.characters.casino import gamble
 from indigo.characters.characters import CHARACTERS
 from indigo.characters.slice import Slice
@@ -366,8 +367,11 @@ def process_kos(ko_list):
             killer = next(
                 (fighter for fighter in players if fighter.stats is killer_stats), None
             )
-            if isinstance(killer, Slice):
-                killer.slice_charge = killer.CHARGE_MAX
+            if killer is not None:
+                # A credited kill removes every Glitched stack from the killer.
+                clear_glitch(killer)
+                if isinstance(killer, Slice):
+                    killer.slice_charge = killer.CHARGE_MAX
         if getattr(p, "eliminate_after_first_ko", False) or (
             stock_rules() and p.stats.stocks <= 0
         ):
