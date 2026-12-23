@@ -156,13 +156,77 @@ class SysMultiHit(Move):
             self.end()
 
 
+class SysSideHeavy(Move):
+    """A travelling glitch packet that advances out from Sys and marks one target."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.startup = 5
+        self.active = 20
+        self.recovery = 10
+        self.total_frames = self.startup + self.active + self.recovery
+        self.frame = 0
+        self.travelled = 0
+        self.hitbox = self.add_hitbox(
+            Hitbox(
+                owner,
+                34,
+                34,
+                (24, 0),
+                damage=2,
+                kbx=3,
+                kby=2,
+                angle=0,
+                stun=7,
+                colour=GLITCH_COLOURS[1],
+                hitstop=0,
+            )
+        )
+        self.hitbox.on_hit = apply_glitch
+        self.visual = Box(
+            30,
+            30,
+            (100, 45, 190),
+            owner.x + self.facing * 24,
+            owner.y,
+            border=2,
+            border_colour=GLITCH_COLOURS[1],
+            radius=3,
+            fixed=False,
+        )
+
+    def update(self, targets):
+        owner = self.owner
+        if self.frame == self.startup:
+            self.hitbox.set_active(True)
+        if self.startup <= self.frame < self.startup + self.active:
+            self.travelled += 4
+            x = owner.x + self.facing * (24 + self.travelled)
+            y = owner.y
+            self.hitbox.place(x, y, self.facing)
+            self.hitbox.check(targets, self.facing)
+            self.visual.go_to(x, y)
+        elif self.frame == self.startup + self.active:
+            self.hitbox.set_active(False)
+
+        self.frame += 1
+        if self.frame >= self.total_frames:
+            self.visual.delete()
+            self.end()
+
+    def cancel(self):
+        self.visual.delete()
+        super().cancel()
+
+
 class SysScreenwipe(Move):
     """A camera-sized wipe whose effect depends on each victim's Glitched stacks."""
 
     def __init__(self, owner):
         super().__init__(owner)
         self.startup = 6
-        self.active = 1
+        # Keep the wipe visible as a sustained screen-wide event.
+        self.active = 24
         self.recovery = 18
         self.total_frames = self.startup + self.active + self.recovery
         self.frame = 0
@@ -241,9 +305,9 @@ class SysPhase(Move):
     def __init__(self, owner):
         super().__init__(owner)
         self.state = "stall"
-        self.timer = 6
-        self.flight_time = 18
-        self.exit_time = 4
+        self.timer = 8
+        self.flight_time = 30
+        self.exit_time = 6
         self.dx = self.dy = 0
         self.circle = None
         self.previous_visible = owner.visible
@@ -335,12 +399,16 @@ class SysPhase(Move):
 
         if self.state == "flight":
             owner._sys_intangible = True
-            owner.x_velocity = self.dx * 15
-            owner.y_velocity = self.dy * 15
+            # Re-read the directional inputs every frame so all eight directions
+            # (and direction changes mid-flight) remain available.
+            self._read_direction()
+            owner.x_velocity = self.dx * 10
+            owner.y_velocity = self.dy * 10
             owner.NoGravTimer = 2
             if self.circle is not None:
                 self.circle.go_to(owner.x, owner.y)
 
+            # Neutral heavy cleanly exits the phase; it never cancels the move.
             neutral_heavy = (
                 owner.pressed("heavy")
                 and not owner.held("left")
@@ -725,8 +793,8 @@ class Sys(Player):
             SysMultiHit(
                 self,
                 [
-                    (42, 24, (-18, -22), 5, 8, 12, 60, 12, None),
-                    (42, 24, (18, -22), 5, 8, 12, 120, 12, None),
+                    (30, 54, (-22, -28), 5, 8, 12, 48, 12, None),
+                    (30, 54, (22, -28), 5, 8, 12, 132, 12, None),
                 ],
                 startup=4,
                 active=4,
@@ -744,8 +812,8 @@ class Sys(Player):
             SysMultiHit(
                 self,
                 [
-                    (42, 24, (-18, 22), 5, 8, 15, -60, 13, pogo),
-                    (42, 24, (18, 22), 5, 8, 15, -120, 13, pogo),
+                    (30, 54, (-22, 28), 5, 8, 15, -48, 13, pogo),
+                    (30, 54, (22, 28), 5, 8, 15, -132, 13, pogo),
                 ],
                 startup=4,
                 active=4,
@@ -759,22 +827,7 @@ class Sys(Player):
         self.start_attack(SysScreenwipe(self))
 
     def sys_side_heavy(self):
-        move = Attack(
-            self,
-            30,
-            30,
-            (28, 0),
-            startup=5,
-            active=3,
-            recovery=12,
-            damage=4,
-            knockbackx=4,
-            knockbacky=3,
-            angle=0,
-            stun=10,
-        )
-        move.hitbox.on_hit = apply_glitch
-        self.start_attack(move)
+        self.start_attack(SysSideHeavy(self))
 
     def sys_up_heavy(self):
         if self.coyote_time == COYOTE_TIME or self.used_sys_phase:
