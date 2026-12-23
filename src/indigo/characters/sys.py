@@ -252,6 +252,9 @@ class SysScreenwipe(Move):
             )
         )
         self.hitbox.on_hit = self._resolve_target
+        self.hitbox.on_parried = lambda target: clear_glitch(
+            _glitch_status_target(target)
+        )
 
     def _resolve_target(self, target):
         status_target = _glitch_status_target(target)
